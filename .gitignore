@@ -1,0 +1,29 @@
+# Environments & secrets
+.venv/
+.env
+.env.*
+*.pem
+*.key
+.bedrock_agentcore.yaml
+
+# Node / CDK
+node_modules/
+cdk.out/
+.cdk.staging/
+
+# Python caches & tests
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Evaluation screenshots (keep CSVs)
+eval/results/*.png
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
