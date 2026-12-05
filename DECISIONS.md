@@ -6,3 +6,4 @@
 | 2026-12-05 | 0.5 | Public GitHub repo `strata`; `.bedrock_agentcore.yaml` gitignored and account IDs/ARNs excluded from git | Public repo visibility requires strict secret/ID hygiene; CI/CD resolves config via SSM/STS | `.gitignore` |
 | 2026-12-05 | 0.5 | Align Scenario S1 target wording to `saucedemo.com` ("Sauce Labs Onesie") instead of proposal's "laptop bag" | `saucedemo.com` inventory uses Sauce Labs Onesie as cheapest item | `ROADMAP.md` step 5.5 |
 | 2026-12-05 | 0.5 | Prioritize Stretch A (Human Takeover) if >= 3 working days remain after Phase 9 | Highest demo impact and matches project proposals | Planning interview |
+| 2026-12-05 | 0.7 | Use `python -m venv` + `pip` inside `.venv` instead of `uv pip install` | Host network IPv6 route to PyPI timed out under `uv`; `pip` installed all packages cleanly | `.venv` (`boto3 1.44.19`, `strands-agents 1.69.0`, `bedrock-agentcore 1.30.0`, `aws-cdk-lib 2.278.0`) |
