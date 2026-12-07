@@ -1,5 +1,7 @@
 # Strata — End-to-End Implementation Plan
 
+> **Note (2026-12-07, Phase 1.8 pivot):** After >33 hours of `0.0` quotas on `us-east-1` Bedrock and all-region `bedrock-agentcore`, [ROADMAP.md](ROADMAP.md) and [DECISIONS.md](DECISIONS.md) were updated to target **`us-west-2`** (verified Bedrock Nova 2 Lite + Fargate) and **ephemeral per-task ECS Fargate containers** (`ecs:runTask.sync`) in place of AgentCore Runtime/Browser/Code Interpreter.
+
 ## Goal Description
 
 Build **Strata**, an autonomous AI agent platform on AWS (`us-east-1`) for CS471 (NUTECH Islamabad), enabling a user to dispatch plain-language tasks from Telegram. Tasks flow through a durable, deduplicated serverless intake pipeline into an isolated Amazon Bedrock AgentCore Runtime running a Python 3.12 Strands agent backed by Amazon Nova 2 Lite, AgentCore Browser (Playwright over CDP), AgentCore Code Interpreter, S3/CloudFront artifact delivery, and EventBridge Scheduler.

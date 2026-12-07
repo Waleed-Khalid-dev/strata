@@ -1,0 +1,88 @@
+# Strata Project Timeline & Engineering Log
+
+A chronological record of everything built, tested, broken, diagnosed, and resolved while building **Strata** (CS471 Cloud Computing Project, NUTECH Islamabad). Written so anyone reading the repository can follow both the progress and the real-world troubleshooting steps.
+
+---
+
+## Day 1 — Dec 5, 2026: Planning, Workstation Setup & AWS Identity
+
+### 1. Proposal & Roadmap Alignment
+- **What we did:** Reviewed the project folder (`4 week Cloud Compiting Project Proposal.docx`, `4 Days Cloud Compiting Project Proposal.docx`, and `ROADMAP.md`) and walked through all major architecture and scope choices in an interactive interview.
+- **Key decisions locked in:**
+  - **Timeline & scope:** Full 4-week core (~18–20 hrs/week) covering Phases 0–9 + Phase 11, with **Stretch A (Human Takeover)** only if >= 3 working days remain after evaluation.
+  - **Public GitHub repository (`strata`):** Strictly exclude `.bedrock_agentcore.yaml`, `.env`, keys, and AWS Account IDs/ARNs from git; resolve identifiers dynamically via SSM Parameter Store, Secrets Manager, and STS.
+  - **Scenario S1 alignment:** Standardized on `https://www.saucedemo.com` (cheapest item: **Sauce Labs Onesie**) instead of the proposal's illustrative "laptop bag" wording.
+  - **Browser fallback ladder (DG-5):** Plan A (`strands_tools.browser.AgentCoreBrowser`) -> Plan B (custom Playwright CDP tools) -> conditional model escalation only if credits cover it.
+  - Saved the full blueprint in `implementation_plan.md`.
+
+### 2. Local Toolchain Setup (`Phase 0, Steps 0.1–0.2`)
+- **What we found:** Windows host already had Python `3.13.14`, `uv 0.11.7`, Node `v24.14.0`, and Git `2.53.0`, but lacked Python `3.12` (needed to match Lambda/AgentCore) and `aws` CLI v2.
+- **What we did:** Installed CPython `3.12.13` via `uv python install 3.12` (leaving system Python `3.13.14` untouched) and installed `aws-cli/2.43.3` via `winget`.
+
+### 3. AWS Account Hygiene & CLI Profile (`Phase 0, Steps 0.3–0.4`)
+- **What we did:** Enabled MFA on the AWS root account, created IAM user `strata-dev` with `AdministratorAccess`, and configured the local CLI profile `strata` (`region = us-east-1`, `output = json`).
+- **Verified:** `aws sts get-caller-identity --profile strata` returned `user/strata-dev`.
+
+### 4. Repository Skeleton & GitHub Push (`Phase 0, Steps 0.5–0.6`)
+- **What we did:** Created `.gitignore`, `AGENTS.md`, `PROGRESS.md`, `DECISIONS.md`, `README.md`, and the folder structure (`infra/`, `services/`, `agent/`, `scripts/`, `eval/`, `tests/`, `docs/`).
+- **Commits:**
+  - `d7c8b7e` (`phase0.5: initialize strata repo skeleton and tracking files`)
+  - Pushed `main` to public repo: `https://github.com/Waleed-Khalid-dev/strata`.
+
+### 5. Virtual Environment & Package Installation (`Phase 0, Step 0.7`)
+- **Problem faced:** `uv pip install` timed out repeatedly (`operation timed out` fetching `https://pypi.org/simple/aws-cdk-lib/` and `pip`) even with `UV_HTTP_TIMEOUT=300`.
+- **Diagnosis:** Tested `curl.exe -sI https://pypi.org/simple/boto3/` (default/IPv6) vs `curl.exe -4sI https://pypi.org/simple/boto3/` (forced IPv4). Default timed out in 10s while IPv4 returned `HTTP/1.1 200 OK` immediately — confirming the host network's IPv6 route to PyPI was hanging and stalling `uv`'s HTTP client.
+- **How we resolved it:** Created `.venv` offline directly from CPython `3.12.13` (`python -m venv .venv`, which seeds `pip` via `ensurepip` without hitting the network) and installed all packages using `pip` (`boto3 1.44.19`, `bedrock-agentcore 1.30.0`, `bedrock-agentcore-starter-toolkit 0.3.14`, `strands-agents 1.69.0`, `strands-agents-tools 0.9.0`, `playwright 1.65.3`, `pytest 9.2.0`, `aws-cdk-lib 2.278.0`, `constructs`, `pyyaml`, `requests`) plus `npm install -g aws-cdk` (`2.1149.0`).
+- **Note on verification:** `import aws_cdk` works, though `aws_cdk.__version__` raises `AttributeError` under jsii; verified imports cleanly with `import strands, bedrock_agentcore, boto3, aws_cdk; print('ok')`.
+- **Commit:** `7a33e69` (`phase0.7: complete workstation setup and verify dependencies`).
+
+### 6. Phase 1 Feasibility Gates Begin (`Steps 1.1–1.2`)
+- **Step 1.1 (Gate G1a — Credits):** Confirmed `$100.00` active AWS Free Tier promotional credit, with **Amazon Bedrock**, **Amazon Bedrock AgentCore**, **AmazonBedrockFoundationModels**, **NovaAct**, **Lambda**, **Step Functions**, **API Gateway**, **DynamoDB**, **SQS**, **S3**, **CloudFront**, **Secrets Manager**, **CodeBuild/CodePipeline**, and **CloudWatch** all listed under covered services.
+- **Step 1.2 (AWS Budgets):** Created three monthly Cost Budgets in Console (`strata-budget-10` = `$10`, `strata-budget-50` = `$50`, `strata-budget-100` = `$100`) with email alerts at 100% actual spend. Earning the Budgets task unlocked an extra `$20.00` credit (`Explore AWS: Set up a cost budget using AWS Budgets`), bringing total active credit to **`$120.00`** (expiring `10/19/2027`).
+
+### 7. Gate 1 Script & First Errors (`Phase 1, Step 1.3`)
+- **What we built:** Verified Bedrock `Converse` schema and created `scripts/gate_1_nova.py` calling `us.amazon.nova-2-lite-v1:0` with `temperature=0`, `maxTokens=3000`, and a sample `get_time` tool.
+- **Problem 1 (Transient DNS drop):** First run failed with `socket.gaierror: [Errno 11001] getaddrinfo failed` on `bedrock-runtime.us-east-1.amazonaws.com`. `Resolve-DnsName -Server 1.1.1.1` resolved it cleanly while local router DNS (`192.168.1.1`) briefly failed; local DNS recovered moments later.
+- **Problem 2 (Missing IAM policy on `strata-dev`):** Second run hit `AccessDeniedException` (`no identity-based policy allows bedrock:InvokeModel`). Checked `iam:ListAttachedUserPolicies` which also failed with `AccessDenied`, proving `AdministratorAccess` hadn't been saved during IAM user creation in Step 0.3.
+- **How we resolved Problem 2:** Attached `AdministratorAccess` directly to `strata-dev` in the IAM Console.
+
+---
+
+## Day 2 — Dec 6, 2026: Diagnosing Account-Level `0.0` Quotas (Bedrock & AgentCore)
+
+### 8. `ValidationException: Operation not allowed` on Nova 2 Lite
+- **Problem faced:** After `AdministratorAccess` was attached, `scripts/gate_1_nova.py` reached Bedrock cleanly and failed with:
+  `ValidationException: An error occurred (ValidationException) when calling the Converse operation: Operation not allowed`
+- **Diagnosis:**
+  1. Checked `aws service-quotas list-service-quotas --service-code bedrock --region us-east-1`: **all** on-demand, cross-region, and global inference quotas for both `Amazon Nova 2 Lite` and `Amazon Nova Lite` were set to **`0.0`**.
+  2. Checked AWS Billing docs and account status: the AWS account was still on the **AWS Free Plan** (`$100` + up to `$100` bonus credits). Per AWS docs, **Amazon Bedrock AgentCore is Paid-plan exclusive**, and Free Plan accounts keep unused credits when upgraded to the Paid Plan.
+- **Action taken:** Upgraded the AWS account from **Free Plan -> Paid Plan** in Billing Console (confirmed `$120.00` credits remained active).
+- **Retest result:** Even as the root user in `us-east-1` Bedrock Workbench (`Nova 2 Lite`), sending `"hello"` still returned `Error 400: Operation not allowed`, and `us-east-1` Nova quotas remained `0.0`.
+
+### 9. Testing Gate 2 Early to Catch All Account Holds (`Phase 1, Step 1.5`)
+- **What we built:** Verified `StartCodeInterpreterSession`, `InvokeCodeInterpreter`, and `StopCodeInterpreterSession` schemas in `botocore` and wrote `scripts/gate_2_code_interpreter.py` (with guaranteed `stop_code_interpreter_session` cleanup in `finally`).
+- **Problem faced:** Running `gate_2_code_interpreter.py` immediately failed with:
+  `ServiceQuotaExceededException: maxCodeInterpreterSessions limit exceeded for account ... Please contact AWS Support for more information.`
+- **Diagnosis across `us-east-1` and `us-west-2`:**
+  - **`bedrock-agentcore` (`us-east-1` & `us-west-2`):** Core quotas are `0.0` on the account (`L-CAF6F552` concurrent Code Interpreter sessions, `L-1CB82154` concurrent Browser sessions, `L-F4575653` Total Agents, `L-9B442722` Endpoints, `L-3E5722B2` Active Session Workloads, `L-61A3A6D8` Versions, `L-0A9E32B3` Max Runtime image size). Most have `Adjustable = True`.
+  - **Key region contrast:** `bedrock` (`us.amazon.nova-2-lite-v1:0`) in **`us-west-2`** already shows full default quotas (**`2000.0` RPM / `8,000,000` TPM**), proving the `0.0` lock in `us-east-1` is an account-provisioning / regional hold rather than an ineligible credit or code defect.
+- **Current status:** Opened AWS Support case (`Sun Dec 06 2026 11:53:21 GMT+0500`) requesting restoration of default `us-east-1` quotas for both Bedrock and AgentCore.
+
+### 10. Gate 1 Breakthrough via `us-west-2` (`GATE_1_NOVA: PASS`)
+- **What we did:** Ran `scripts/gate_1_nova.py` with `AWS_REGION=us-west-2` (where Nova 2 Lite already had `2000.0` RPM).
+- **Result:** Passed on the first attempt (`stopReason: tool_use`, latency `2.11s`, `946` input tokens / `28` output tokens, called `get_time` with `{"timezone": "Asia/Karachi"}`).
+- **Why this matters:** Confirms IAM (`strata-dev`), Bedrock `Converse`, and `us.amazon.nova-2-lite-v1:0` tool-calling work end-to-end and seeds the 24h Cost Explorer credit-offset check (**Gate G1b**).
+
+---
+
+## Day 3 — Dec 7, 2026: Strategic Pivot to `us-west-2` + Ephemeral ECS Fargate Sandboxes
+
+### 11. 33-Hour Support Check, Cost Explorer (`G1b`), and Fargate Verification
+- **What we checked (20:58 PKT):**
+  - Re-checked `us-east-1` Bedrock (`L-F06F1187`) and AgentCore (`L-CAF6F552`): still `0.0`, and no AWS Support reply after 33+ hours.
+  - Checked **AWS Cost Explorer (`G1b`)** for `2026-12-06` -> `2026-12-07`: `Amazon Bedrock` usage appeared with `NetUnblendedCost: $0` (`UnblendedCost: $0` at ~974 tokens).
+  - Checked **AWS Fargate quotas** in `us-west-2`: `Fargate On-Demand Burst Launch Rate: 100.0` and `Fargate Spot Sustained Launch Rate: 20.0` — active immediately and covered by our `$120.00` credits (`Amazon Elastic Container Service` + `ECR` + `CodeBuild`).
+- **Strategic decision (logged in `DECISIONS.md` and `ROADMAP.md`):**
+  1. **Region pivot:** Moved the entire Strata deployment from `us-east-1` to **`us-west-2`** (where Bedrock Nova 2 Lite and Fargate are both active).
+  2. **Sandbox architecture pivot (replacing blocked AgentCore):** Replaced `AgentCore Runtime + Browser + Code Interpreter` with **ephemeral per-task AWS ECS Fargate containers** triggered natively by Step Functions (`ecs:runTask.sync` in a public subnet with `assignPublicIp=ENABLED` and zero NAT Gateways). Each task launches a fresh isolated Python 3.12 container (built in AWS CodeBuild -> ECR) running Strands SDK, local headless Playwright + Chromium, and an isolated `/tmp` workspace, writes results to DynamoDB/S3, and exits immediately (`$0` idle cost).
+  3. **Telegram deferral:** Deferred `@BotFather` bot creation from Phase 1 Step 1.7 to Phase 2 Step 2.3 so we can immediately start building the `infra/` CDK app and intake pipeline.
