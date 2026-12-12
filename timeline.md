@@ -86,3 +86,15 @@ A chronological record of everything built, tested, broken, diagnosed, and resol
   1. **Region pivot:** Moved the entire Strata deployment from `us-east-1` to **`us-west-2`** (where Bedrock Nova 2 Lite and Fargate are both active).
   2. **Sandbox architecture pivot (replacing blocked AgentCore):** Replaced `AgentCore Runtime + Browser + Code Interpreter` with **ephemeral per-task AWS ECS Fargate containers** triggered natively by Step Functions (`ecs:runTask.sync` in a public subnet with `assignPublicIp=ENABLED` and zero NAT Gateways). Each task launches a fresh isolated Python 3.12 container (built in AWS CodeBuild -> ECR) running Strands SDK, local headless Playwright + Chromium, and an isolated `/tmp` workspace, writes results to DynamoDB/S3, and exits immediately (`$0` idle cost).
   3. **Telegram deferral:** Deferred `@BotFather` bot creation from Phase 1 Step 1.7 to Phase 2 Step 2.3 so we can immediately start building the `infra/` CDK app and intake pipeline.
+
+---
+
+## Day 4 — Dec 12, 2026: Phase 2 Infrastructure, Bot & Lambdas
+
+### 12. CDK Bootstrap, BotFather, Core Stack & Intake Lambdas (`Steps 2.1–2.9`)
+- **CDK App & Bootstrap (`2.1–2.2`):** Created `infra/` (`StrataCoreStack`, `StrataApiStack`) targeting `us-west-2` and bootstrapped `CDKToolkit` (`12/12 CREATE_COMPLETE`).
+- **Bot & Secret (`2.3`):** Created the Telegram bot via `@BotFather` and stored `bot_token` + `webhook_secret` in `us-west-2` AWS Secrets Manager (`strata/telegram`).
+- **Core Stack & Services (`2.4–2.5, 2.8–2.9`):**
+  - `StrataCoreStack`: DynamoDB (`strata-updates`, `strata-tasks` + `chat-created-index` GSI, `strata-conversations`), SQS `strata-tasks` + `strata-tasks-dlq` (`maxReceiveCount=3`), private encrypted S3 artifacts bucket (7-day expiry), SSM `/strata/allowed_chat_ids`, and `strata/telegram` reference.
+  - `services/common/` + `services/ingest/handler.py` (`strata-ingest` behind HTTP API `POST /telegram`) + temporary `services/worker_v0/handler.py` (Nova 2 Lite Converse in `us-west-2`) + `scripts/set_webhook.py`.
+- **Quirk solved (`pytest` root path):** Running `pytest` hit `ERROR: path cannot contain [] parametrization` because the parent directory is named `[Project]`. Fixed cleanly by adding `pyproject.toml` with `testpaths = ["tests"]`; all `6/6` unit tests and `cdk synth` pass.

@@ -1,5 +1,5 @@
 # PROGRESS
-Current: Phase 2, step 2.5
+Current: Phase 2, step 2.6-2.7 (ready to deploy StrataCoreStack + StrataApiStack, then set_webhook & allowlist chat ID)
 - [x] P0 Workstation  - [x] P1 Gates (G1 PASS us-west-2 · G2/G3 PIVOTED -> Ephemeral Fargate · BotFather -> P2.3)  - [ ] P2 Chat loop  - [ ] P3 Fargate Agent+S2
 - [ ] P4 Workflow  - [ ] P5 Browser (S1 __/10, S3 __/10)  - [ ] P6 S4  - [ ] P7 Observability
 - [ ] P8 CI/CD  - [ ] P9 Evaluation  - [ ] P11 Docs/Demo  - [ ] P10 Stretch (A B C D)
