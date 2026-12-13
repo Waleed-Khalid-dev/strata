@@ -1,5 +1,6 @@
 """Generic headless Playwright Chromium tools for the Strata Fargate agent."""
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, Optional
 import boto3
@@ -33,14 +34,15 @@ _INTERACTIVE_JS = """() => {
 
 
 class BrowserSession:
-    """Lazy-initialized single Playwright Chromium session, always closed in finally."""
+    """Lazy-initialized single Playwright Chromium session pinned to one dedicated worker thread."""
 
     def __init__(self) -> None:
+        self._executor: Optional[ThreadPoolExecutor] = None
         self._pw = None
         self._browser = None
         self._page = None
 
-    def page(self):
+    def _ensure_page(self):
         if self._page is None:
             from playwright.sync_api import sync_playwright
 
@@ -54,18 +56,39 @@ class BrowserSession:
             self._page.set_default_timeout(20000)
         return self._page
 
-    def close(self) -> None:
+    def run(self, fn: Callable[[Any], Any]) -> Any:
+        """Execute `fn(page)` on the dedicated Playwright thread."""
+        if self._executor is None:
+            self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="strata-pw")
+        return self._executor.submit(lambda: fn(self._ensure_page())).result()
+
+    def _close_on_worker(self) -> None:
         try:
             if self._browser is not None:
                 self._browser.close()
+        except Exception:
+            pass
         finally:
             self._browser = None
             self._page = None
             if self._pw is not None:
                 try:
                     self._pw.stop()
+                except Exception:
+                    pass
                 finally:
                     self._pw = None
+
+    def close(self) -> None:
+        if self._executor is None:
+            return
+        try:
+            self._executor.submit(self._close_on_worker).result(timeout=15)
+        except Exception:
+            pass
+        finally:
+            self._executor.shutdown(wait=False)
+            self._executor = None
 
 
 def make_browser_tools(
@@ -89,15 +112,17 @@ def make_browser_tools(
         Args:
             url: Full http:// or https:// URL to open.
         """
-        page = session.page()
-        last_err: Optional[Exception] = None
-        for _ in range(2):
-            try:
-                page.goto(url, wait_until="domcontentloaded", timeout=25000)
-                return f"Opened: {page.url}\nTitle: {page.title()}"
-            except Exception as exc:
-                last_err = exc
-        return f"Navigation failed for {url}: {last_err}"
+        def _op(page):
+            last_err: Optional[Exception] = None
+            for _ in range(2):
+                try:
+                    page.goto(url, wait_until="domcontentloaded", timeout=25000)
+                    return f"Opened: {page.url}\nTitle: {page.title()}"
+                except Exception as exc:
+                    last_err = exc
+            return f"Navigation failed for {url}: {last_err}"
+
+        return session.run(_op)
 
     @tool
     @budget.enforce
@@ -107,17 +132,19 @@ def make_browser_tools(
         Args:
             max_chars: Maximum characters of body text to return (default 6000).
         """
-        page = session.page()
-        limit = min(max(500, max_chars), MAX_PAGE_CHARS)
-        body = (page.inner_text("body") or "").strip()
-        if len(body) > limit:
-            body = body[:limit] + f"\n... [truncated {len(body) - limit} chars]"
-        interactive = page.evaluate(_INTERACTIVE_JS) or "(none)"
-        return (
-            f"URL: {page.url}\nTitle: {page.title()}\n\n"
-            f"--- PAGE TEXT ---\n{body}\n\n"
-            f"--- INTERACTIVE ELEMENTS ---\n{interactive}"
-        )
+        def _op(page):
+            limit = min(max(500, max_chars), MAX_PAGE_CHARS)
+            body = (page.inner_text("body") or "").strip()
+            if len(body) > limit:
+                body = body[:limit] + f"\n... [truncated {len(body) - limit} chars]"
+            interactive = page.evaluate(_INTERACTIVE_JS) or "(none)"
+            return (
+                f"URL: {page.url}\nTitle: {page.title()}\n\n"
+                f"--- PAGE TEXT ---\n{body}\n\n"
+                f"--- INTERACTIVE ELEMENTS ---\n{interactive}"
+            )
+
+        return session.run(_op)
 
     @tool
     @budget.enforce
@@ -127,10 +154,12 @@ def make_browser_tools(
         Args:
             selector: CSS selector or Playwright selector string.
         """
-        page = session.page()
-        page.locator(selector).first.click(timeout=15000)
-        page.wait_for_timeout(400)
-        return f"Clicked {selector}. Current URL: {page.url}"
+        def _op(page):
+            page.locator(selector).first.click(timeout=15000)
+            page.wait_for_timeout(400)
+            return f"Clicked {selector}. Current URL: {page.url}"
+
+        return session.run(_op)
 
     @tool
     @budget.enforce
@@ -141,9 +170,11 @@ def make_browser_tools(
             selector: CSS selector for the input field.
             value: Text value to enter.
         """
-        page = session.page()
-        page.locator(selector).first.fill(value, timeout=15000)
-        return f"Filled {selector}"
+        def _op(page):
+            page.locator(selector).first.fill(value, timeout=15000)
+            return f"Filled {selector}"
+
+        return session.run(_op)
 
     @tool
     @budget.enforce
@@ -154,10 +185,12 @@ def make_browser_tools(
             selector: CSS selector for the target element.
             key: Key name such as 'Enter'.
         """
-        page = session.page()
-        page.locator(selector).first.press(key, timeout=15000)
-        page.wait_for_timeout(400)
-        return f"Pressed {key} on {selector}. Current URL: {page.url}"
+        def _op(page):
+            page.locator(selector).first.press(key, timeout=15000)
+            page.wait_for_timeout(400)
+            return f"Pressed {key} on {selector}. Current URL: {page.url}"
+
+        return session.run(_op)
 
     @tool
     @budget.enforce
@@ -168,15 +201,16 @@ def make_browser_tools(
             selector: CSS selector to wait for.
             timeout_ms: Maximum milliseconds to wait (default 10000).
         """
-        page = session.page()
-        page.locator(selector).first.wait_for(state="visible", timeout=min(timeout_ms, 20000))
-        return f"Visible: {selector}"
+        def _op(page):
+            page.locator(selector).first.wait_for(state="visible", timeout=min(timeout_ms, 20000))
+            return f"Visible: {selector}"
+
+        return session.run(_op)
 
     @tool
     @budget.enforce
     def extract_table() -> str:
         """Extract structured text from HTML tables or repeated item cards on the current page."""
-        page = session.page()
         js = """() => {
           const tables = Array.from(document.querySelectorAll('table'));
           if (tables.length > 0) {
@@ -196,10 +230,14 @@ def make_browser_tools(
           }
           return (document.body.innerText || '').slice(0, 4000);
         }"""
-        data = (page.evaluate(js) or "").strip()
-        if len(data) > MAX_PAGE_CHARS:
-            data = data[:MAX_PAGE_CHARS] + "\n... [truncated]"
-        return data or "(empty)"
+
+        def _op(page):
+            data = (page.evaluate(js) or "").strip()
+            if len(data) > MAX_PAGE_CHARS:
+                data = data[:MAX_PAGE_CHARS] + "\n... [truncated]"
+            return data or "(empty)"
+
+        return session.run(_op)
 
     @tool
     @budget.enforce
@@ -209,13 +247,12 @@ def make_browser_tools(
         Args:
             name: Filename ending in .png (default 'screenshot.png').
         """
-        page = session.page()
         safe_name = Path(name).name
         if not safe_name.endswith(".png"):
             safe_name += ".png"
         target = _safe_path(workdir, safe_name)
         target.parent.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(target), full_page=True)
+        session.run(lambda page: page.screenshot(path=str(target), full_page=True))
         key = f"artifacts/{task_id}/{safe_name}"
         client.upload_file(str(target), bucket, key, ExtraArgs={"ContentType": "image/png"})
         url = client.generate_presigned_url(

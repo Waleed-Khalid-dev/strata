@@ -12,6 +12,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from agent.tools.artifacts import make_artifact_tools  # noqa: E402
+from agent.tools.browser_tools import BrowserSession  # noqa: E402
 from agent.tools.budget import LIMIT_MESSAGE, TaskBudget  # noqa: E402
 from agent.tools.code_tools import make_code_tools  # noqa: E402
 from agent.tools.kv import make_kv_tools  # noqa: E402
@@ -109,3 +110,45 @@ def test_kv_tools_get_and_set():
     assert tools["kv_get"]("light_price").startswith("NOT_FOUND")
     assert "Saved" in tools["kv_set"]("light_price", "£51.77")
     assert tools["kv_get"]("light_price") == "£51.77"
+
+
+def test_browser_session_pins_all_ops_and_close_to_one_thread():
+    import threading
+
+    seen_threads = []
+    fake_browser = MagicMock()
+    fake_pw = MagicMock()
+
+    def _record_close():
+        seen_threads.append(threading.get_ident())
+
+    fake_browser.close.side_effect = _record_close
+    fake_pw.stop.side_effect = _record_close
+
+    session = BrowserSession()
+
+    def _fake_ensure():
+        seen_threads.append(threading.get_ident())
+        session._browser = fake_browser
+        session._pw = fake_pw
+        session._page = "fake-page"
+        return session._page
+
+    session._ensure_page = _fake_ensure
+
+    # Call run() from a separate worker thread (simulating Strands tool executor)
+    def _worker_call():
+        res = session.run(lambda p: (p, threading.get_ident()))
+        assert res[0] == "fake-page"
+        seen_threads.append(res[1])
+
+    t = threading.Thread(target=_worker_call)
+    t.start()
+    t.join()
+
+    # Close from main thread
+    session.close()
+
+    assert len(seen_threads) == 4
+    assert len(set(seen_threads)) == 1
+    assert seen_threads[0] != threading.get_ident()

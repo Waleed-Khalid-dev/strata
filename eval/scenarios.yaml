@@ -1,9 +1,41 @@
 scenarios:
+  - id: S1
+    name: Web shopping on saucedemo.com
+    prompt: >-
+      Go to https://www.saucedemo.com, log in with standard_user / secret_sauce,
+      find the cheapest item, add it to the cart, and check out using first name Test,
+      last name Student, postal code 12345. Tell me the item you bought and the confirmation message.
+    checks:
+      must_contain_all:
+        - "onesie"
+        - "thank you for your order"
+
   - id: S2
     name: Build and publish static website
     prompt: >-
       Build a one-page website for a university society called 'Cloud Club' with a title,
       short about text, and a contact section. Publish it and give me the link.
-    expected:
-      contains_url_prefix: "https://"
-      contains_text: "Cloud Club"
+    checks:
+      verify_artifact_http: true
+      artifact_must_contain: "Cloud Club"
+
+  - id: S3
+    name: Cross-tool research and Excel spreadsheet
+    prompt: >-
+      On https://books.toscrape.com open the Travel category. Compare all books on page 1
+      by price and rating, build an Excel spreadsheet (.xlsx) with a Python script using openpyxl
+      (sorted by rating descending then price ascending), upload it with save_artifact, and send me the link.
+    checks:
+      verify_artifact_http: true
+      artifact_ext: ".xlsx"
+
+  - id: S4
+    name: Recurring price monitor with KV memory
+    prompt: >-
+      Open https://books.toscrape.com, find the price of "A Light in the Attic",
+      compare with the price you stored last time using kv_get(key="light_price"),
+      store the new price using kv_set(key="light_price", value=...), and tell me whether it changed.
+    checks:
+      must_contain_all:
+        - "light in the attic"
+        - "51.77"
