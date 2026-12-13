@@ -86,3 +86,12 @@ def test_markdown_to_telegram_html_strips_url_bold_and_formats():
     assert "<code>openpyxl</code>" in out
     assert "https://example.com/sites/abc/index.html" in out
     assert "index.html**" not in out
+
+
+def test_notify_compacts_giant_s3_presigned_urls():
+    giant = "https://strata-artifacts-test.s3.amazonaws.com/artifacts/t1/confirmation.png?AWSAccessKeyId=ASIA123&Signature=abc&x-amz-security-token=HUGE_TOKEN"
+    arts = [{"type": "screenshot", "name": "confirmation.png", "url": giant}]
+    raw_msg = notify_handler._format_success_message(f"Done!\n{giant}", arts)
+    html_msg = telegram.markdown_to_telegram_html(raw_msg)
+    assert ">View confirmation.png</a>" in html_msg
+    assert html_msg.count("HUGE_TOKEN") == 1  # only inside href attribute, never visible text

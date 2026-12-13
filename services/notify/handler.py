@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import time
 import urllib.request
 from decimal import Decimal
@@ -14,6 +15,31 @@ logger = slog.get_logger("strata.notify")
 # Default us-west-2 Fargate 1 vCPU / 2 GB per-second rate (reconciled in Phase 7 infra/costs.yaml)
 FARGATE_USD_PER_SEC = float(os.environ.get("FARGATE_USD_PER_SEC", "0.0000137"))
 MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024  # 15 MB safety guard
+_RE_PRESIGNED_S3 = re.compile(r"https?://[^\s<>\"']*s3[^\s<>\"']*amazonaws\.com/[^\s<>\"']+")
+
+
+def _compact_presigned_urls(text: str, artifacts: list[dict[str, Any]]) -> str:
+    """Replace giant 1200-char AWS S3 presigned URLs with neat markdown links."""
+    out = text
+    for art in artifacts or []:
+        url = str(art.get("url", "")).strip()
+        name = str(art.get("name", "artifact")).strip()
+        art_type = str(art.get("type", "")).lower()
+        if url and "amazonaws.com" in url and "Signature=" in url and url in out:
+            label = f"View {name}" if art_type == "screenshot" else f"Download {name}"
+            out = out.replace(url, f"[{label}]({url})")
+
+    # Catch any remaining raw S3 presigned URLs not matched verbatim
+    def _fallback(m: re.Match) -> str:
+        raw = m.group(0)
+        if "Signature=" not in raw:
+            return raw
+        fname = raw.split("?")[0].rsplit("/", 1)[-1] or "artifact"
+        return f"[Open {fname}]({raw})"
+
+    # Only replace bare occurrences (not already inside ](url))
+    out = re.sub(r"(?<!\()https?://[^\s<>\"')]*s3[^\s<>\"')]*amazonaws\.com/[^\s<>\"')]+", _fallback, out)
+    return out
 
 
 def _estimate_cost_usd(metrics: dict[str, Any]) -> float:
@@ -50,15 +76,20 @@ def _emit_emf(task_id: str, success: bool, duration_s: float, tool_calls: int, c
 
 
 def _format_success_message(answer: str, artifacts: list[dict[str, Any]]) -> str:
-    msg = (answer or "(empty response)").strip()
+    msg = _compact_presigned_urls((answer or "(empty response)").strip(), artifacts)
     extra_links = []
     for art in artifacts or []:
         url = str(art.get("url", "")).strip()
         name = str(art.get("name", "artifact")).strip()
-        if url and url not in msg:
-            extra_links.append(f"- {name}: {url}")
+        art_type = str(art.get("type", "")).lower()
+        if not url or url in msg:
+            continue
+        if art_type == "site":
+            extra_links.append(f"- Live Website: {url}")
+        elif art_type == "file":
+            extra_links.append(f"- [Download {name}]({url})")
     if extra_links:
-        msg += "\n\nArtifacts:\n" + "\n".join(extra_links)
+        msg += "\n\nLinks:\n" + "\n".join(extra_links)
     return msg
 
 

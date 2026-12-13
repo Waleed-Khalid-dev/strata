@@ -544,7 +544,10 @@ async function pollState() {{
 
     if (d.answer) {{
       document.getElementById('answerWrap').style.display = 'block';
-      document.getElementById('answerBox').textContent = d.answer;
+      const cleanAns = d.answer
+        .replace(/https?:\/\/[^\s]*s3[^\s]*amazonaws\.com\/[^\s]+/g, '[Attachment saved in Telegram / Dashboard]')
+        .replace(/\*\*/g, '');
+      document.getElementById('answerBox').textContent = cleanAns;
     }}
 
     if (d.live_has_frame && d.live_frame_ts !== lastFrameTs) {{

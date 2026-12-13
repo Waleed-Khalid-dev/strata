@@ -108,6 +108,7 @@ def send_message(
     timeout: int = 8,
     parse_mode: Optional[str] = None,
     reply_markup: Optional[dict[str, Any]] = None,
+    disable_web_page_preview: bool = True,
 ) -> Optional[int]:
     """Send a Telegram message (chunked <= 4096 chars). Returns first message_id if available."""
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
@@ -115,7 +116,11 @@ def send_message(
     first_msg_id: Optional[int] = None
 
     for idx, part in enumerate(chunks):
-        payload: dict[str, Any] = {"chat_id": chat_id, "text": part}
+        payload: dict[str, Any] = {
+            "chat_id": chat_id,
+            "text": part,
+            "disable_web_page_preview": disable_web_page_preview,
+        }
         if parse_mode:
             payload["parse_mode"] = parse_mode
         if reply_markup and idx == len(chunks) - 1:
