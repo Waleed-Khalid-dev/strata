@@ -75,9 +75,9 @@ def _write_task_result(
     tbl.update_item(
         Key={"task_id": task_id},
         UpdateExpression=(
-            "SET #s = :s, answer = :a, artifacts = :art, metrics = :m, updated_at = :u"
+            "SET #s = :s, answer = :a, artifacts = :art, #m = :m, updated_at = :u"
         ),
-        ExpressionAttributeNames={"#s": "status"},
+        ExpressionAttributeNames={"#s": "status", "#m": "metrics"},
         ExpressionAttributeValues={
             ":s": status,
             ":a": answer,
