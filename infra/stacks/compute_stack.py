@@ -23,10 +23,12 @@ class StrataComputeStack(Stack):
         scope: Construct,
         construct_id: str,
         core: StrataCoreStack,
+        site_base_url: str,
         **kwargs,
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
         self.core = core
+        self.site_base_url = site_base_url
 
         # Public-only VPC with 0 NAT Gateways ($0/hr idle)
         self.vpc = ec2.Vpc(
@@ -100,7 +102,7 @@ class StrataComputeStack(Stack):
             environment={
                 "AWS_REGION": self.region,
                 "ARTIFACT_BUCKET": core.artifacts_bucket.bucket_name,
-                "SITE_BASE_URL": core.site_base_url,
+                "SITE_BASE_URL": self.site_base_url,
                 "TASKS_TABLE": core.tasks_table.table_name,
                 "LLM_SECRET_NAME": "strata/llm",
                 "LLM_MODEL": "gemini-3.5-flash-lite",

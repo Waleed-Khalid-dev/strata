@@ -21,8 +21,15 @@ core_stack = StrataCoreStack(app, "StrataCoreStack", env=env)
 api_stack = StrataApiStack(app, "StrataApiStack", core=core_stack, env=env)
 api_stack.add_stack_dependency(core_stack)
 
-compute_stack = StrataComputeStack(app, "StrataComputeStack", core=core_stack, env=env)
+compute_stack = StrataComputeStack(
+    app,
+    "StrataComputeStack",
+    core=core_stack,
+    site_base_url=api_stack.site_base_url,
+    env=env,
+)
 compute_stack.add_stack_dependency(core_stack)
+compute_stack.add_stack_dependency(api_stack)
 
 cdk.Tags.of(app).add("Project", "Strata")
 cdk.Tags.of(app).add("Course", "CS471")

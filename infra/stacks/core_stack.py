@@ -5,8 +5,6 @@ from aws_cdk import (
     Duration,
     RemovalPolicy,
     Stack,
-    aws_cloudfront as cloudfront,
-    aws_cloudfront_origins as cloudfront_origins,
     aws_dynamodb as dynamodb,
     aws_s3 as s3,
     aws_secretsmanager as secretsmanager,
@@ -131,25 +129,7 @@ class StrataCoreStack(Stack):
             "strata/llm",
         )
 
-        # 5. CloudFront distribution with OAC serving ONLY sites/* (artifacts/* stays private)
-        self.sites_distribution = cloudfront.Distribution(
-            self,
-            "SitesDistribution",
-            comment="Strata published static sites (sites/* via OAC)",
-            default_behavior=cloudfront.BehaviorOptions(
-                origin=cloudfront_origins.S3BucketOrigin.with_origin_access_control(
-                    self.artifacts_bucket,
-                    origin_path="/sites",
-                ),
-                viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-                cache_policy=cloudfront.CachePolicy.CACHING_OPTIMIZED,
-            ),
-            price_class=cloudfront.PriceClass.PRICE_CLASS_100,
-        )
-        self.site_base_url = f"https://{self.sites_distribution.distribution_domain_name}"
-
         CfnOutput(self, "ArtifactsBucketName", value=self.artifacts_bucket.bucket_name)
-        CfnOutput(self, "SiteBaseUrl", value=self.site_base_url)
         CfnOutput(self, "TasksQueueUrl", value=self.tasks_queue.queue_url)
         CfnOutput(self, "TasksDlqUrl", value=self.tasks_dlq.queue_url)
         CfnOutput(

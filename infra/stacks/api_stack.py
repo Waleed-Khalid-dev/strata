@@ -87,6 +87,21 @@ class StrataApiStack(Stack):
             )
         )
 
+        self.sites_fn = _lambda.Function(
+            self,
+            "SitesFunction",
+            function_name="strata-sites",
+            runtime=_lambda.Runtime.PYTHON_3_12,
+            handler="sites.handler.lambda_handler",
+            code=services_code,
+            memory_size=256,
+            timeout=Duration.seconds(10),
+            environment={
+                "ARTIFACT_BUCKET": core.artifacts_bucket.bucket_name,
+            },
+        )
+        core.artifacts_bucket.grant_read(self.sites_fn, "sites/*")
+
         self.http_api = apigwv2.HttpApi(
             self,
             "HttpApi",
@@ -100,5 +115,16 @@ class StrataApiStack(Stack):
                 self.ingest_fn,
             ),
         )
+        self.http_api.add_routes(
+            path="/sites/{proxy+}",
+            methods=[apigwv2.HttpMethod.GET],
+            integration=apigwv2_int.HttpLambdaIntegration(
+                "SitesIntegration",
+                self.sites_fn,
+            ),
+        )
+
+        self.site_base_url = f"{self.http_api.api_endpoint}/sites"
 
         CfnOutput(self, "ApiUrl", value=self.http_api.api_endpoint)
+        CfnOutput(self, "SiteBaseUrl", value=self.site_base_url)
