@@ -36,6 +36,10 @@
   <a href="#documentation">Docs</a>
 </p>
 
+<br />
+
+<img src="assets/social-card.png" alt="Strata — Zero-idle autonomous AI agents on AWS Fargate" width="100%" />
+
 </div>
 
 ---
