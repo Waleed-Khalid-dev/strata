@@ -1,0 +1,6 @@
+scenario,task_id,sfn_status,ddb_status,success,note,e2e_s,agent_duration_s,tool_calls,input_tokens,output_tokens,total_tokens,estimated_cost_usd,artifacts
+S1,eval-s1-a784b5bf,SUCCEEDED,DONE,True,ok,91.81,16.54,14,39870,400,40270,0.000227,0
+S1,eval-s1-5b3e428e,SUCCEEDED,DONE,True,ok,91.56,21.51,14,39870,433,40303,0.000295,0
+S1,eval-s1-5b20021d,SUCCEEDED,DONE,True,ok,97.39,24.45,14,39870,392,40262,0.000335,0
+S1,eval-s1-bd3b8058,SUCCEEDED,DONE,True,ok,97.34,24.76,14,39870,396,40266,0.000339,0
+S1,eval-s1-f55db8ab,SUCCEEDED,DONE,True,ok,91.11,17.43,14,39870,400,40270,0.000239,0

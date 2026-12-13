@@ -50,9 +50,9 @@ def main() -> None:
         n = len(rows)
         ok = sum(1 for r in rows if str(r.get("success", "")).lower() == "true")
         e2e = [float(r["e2e_s"]) for r in rows if r.get("e2e_s")]
-        agent = [float(r["agent_s"]) for r in rows if r.get("agent_s")]
+        agent = [float(r["agent_duration_s"]) for r in rows if r.get("agent_duration_s")]
         tools = [int(float(r["tool_calls"])) for r in rows if r.get("tool_calls")]
-        costs = [float(r["cost_usd"]) for r in rows if r.get("cost_usd")]
+        costs = [float(r["estimated_cost_usd"]) for r in rows if r.get("estimated_cost_usd")]
         failures = [r["note"] for r in rows if str(r.get("success", "")).lower() != "true"]
 
         summary.append(

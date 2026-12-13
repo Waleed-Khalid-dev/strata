@@ -12,7 +12,9 @@ Everything needed to understand, present, or audit the **Strata** CS471 Cloud Co
 | [timeline.md](timeline.md) | **Chronological engineering diary.** Day-by-day record of what was built, every real error hit (IPv6 PyPI timeout, IAM policy missing, AWS `0.0` quotas, Dec 9 Support denial, pytest `[Project]` path bug), how it was diagnosed, and how it was fixed. | Read this for the full story from Day 1 to completion (ideal for viva prep or onboarding a teammate). |
 | [implementation_plan.md](implementation_plan.md) | **Initial approved design blueprint** created from the Phase 0 requirements interview (with header notes linking to subsequent pivots). | Reference for the original baseline before AWS quota pivots. |
 | [proposals/](proposals/) | Original course proposal `.docx` files submitted to Sir Moiz (4-week and 4-day versions). | Reference when aligning the final report and demo with the submitted proposal. |
-| [report/](report/) | Final CS471 report draft, evaluation charts, and demo script (populated in Phases 9 & 11). | Used for final course submission and live demo. |
+| [architecture.md](architecture.md) | **Live `us-west-2` system architecture.** Full Mermaid diagram and summary of the 5 CDK stacks, zero-idle design, and quota pivots. | Read this for architecture overview and report diagrams. |
+| [demo-script.md](demo-script.md) | **5-minute live demo script & teardown plan.** Exact prompts, pre-demo checklist, walkthrough timings, and `$0` post-grading teardown commands. | Read this before the live presentation and before final teardown. |
+| [report/](report/) | **Final CS471 report & evaluation artifacts:** [`report_draft.md`](report/report_draft.md), [`eval_summary.md`](report/eval_summary.md), and [`eval_charts.png`](report/eval_charts.png). | Used for final course submission and grading. |
 
 ## Explaining the Entire Project with an LLM
 
