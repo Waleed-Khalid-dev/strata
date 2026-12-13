@@ -62,16 +62,48 @@ def _handle_command(
                 "<b>Strata Commands</b>\n"
                 "/start — check bot status\n"
                 "/help — show commands\n"
+                "/live — watch &amp; take over the live browser for your latest task\n"
+                "/reply &lt;text&gt; — answer a paused agent or send instructions\n"
+                "/stop — drop / cancel your currently running task\n"
                 "/status — latest task state\n"
-                "/dashboard — open live web dashboard\n"
+                "/dashboard — open live web control plane\n"
                 "/schedule HH:MM &lt;prompt&gt; — daily task (Asia/Karachi)\n"
                 "/schedules — list active schedules\n"
                 "/unschedule &lt;id&gt; — remove schedule\n"
-                "/reply &lt;text&gt; — reply to a paused agent asking for help\n"
                 "/cost — today's estimated spend"
             ),
             parse_mode="HTML",
         )
+        return
+    if cmd == "/live":
+        latest = ddb.get_latest_task_for_chat(chat_id)
+        if not latest:
+            telegram.send_message(bot_token, chat_id, "No tasks recorded yet.")
+            return
+        base = dashboard_url.rsplit("/dashboard", 1)[0] if dashboard_url else ""
+        live_link = f"{base}/live/{latest['task_id']}" if base else ""
+        if not live_link:
+            telegram.send_message(bot_token, chat_id, f"Latest task: {latest['task_id']} ({latest['status']})")
+            return
+        telegram.send_message(
+            bot_token,
+            chat_id,
+            f"<b>Live Cloud Browser</b> — task <code>{latest['task_id'][:8]}</code> ({latest['status']})\n{live_link}",
+            parse_mode="HTML",
+            reply_markup={"inline_keyboard": [[{"text": "Watch & Take Over Live Browser", "url": live_link}]]},
+        )
+        return
+    if cmd == "/stop":
+        tid = ddb.request_cancel_task(chat_id)
+        if not tid:
+            telegram.send_message(bot_token, chat_id, "No active running task to stop.")
+        else:
+            telegram.send_message(
+                bot_token,
+                chat_id,
+                f"Stop signal sent to task <code>{tid[:8]}</code>. Shutting down sandbox...",
+                parse_mode="HTML",
+            )
         return
     if cmd == "/dashboard":
         dash_url = dashboard_url or os.environ.get("DASHBOARD_URL", "").strip()
@@ -169,9 +201,9 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     parts = text.split(None, 1)
     cmd = parts[0].lower().split("@")[0]
     rest = parts[1] if len(parts) > 1 else ""
-    if cmd in {"/start", "/help", "/status", "/dashboard", "/reply", "/schedule", "/schedules", "/unschedule", "/cost"}:
-        domain = (event.get("requestContext") or {}).get("domainName") or ""
-        dash_url = f"https://{domain}/dashboard" if domain else ""
+    domain = (event.get("requestContext") or {}).get("domainName") or ""
+    dash_url = f"https://{domain}/dashboard" if domain else ""
+    if cmd in {"/start", "/help", "/live", "/stop", "/status", "/dashboard", "/reply", "/schedule", "/schedules", "/unschedule", "/cost"}:
         _handle_command(cmd, rest, chat_id, bot_token, dashboard_url=dash_url)
         return _resp(200, {"ok": True, "command": cmd})
 
@@ -186,11 +218,18 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         return _resp(200, {"ok": True, "capped": True})
 
     task_id = str(uuid.uuid4())
+    live_url = f"https://{domain}/live/{task_id}" if domain else ""
+    markup = (
+        {"inline_keyboard": [[{"text": "Watch Live Browser", "url": live_url}]]}
+        if live_url
+        else None
+    )
     status_msg_id = telegram.send_message(
         bot_token,
         chat_id,
-        f"<b>Strata</b> queued task <code>{task_id[:8]}</code>...\nLaunching isolated Fargate sandbox.",
+        f"<b>Strata</b> queued task <code>{task_id[:8]}</code>...\nLaunching isolated Fargate sandbox. Send /stop anytime to drop.",
         parse_mode="HTML",
+        reply_markup=markup,
     )
     ddb.create_task(task_id=task_id, chat_id=chat_id, prompt=text, status_message_id=status_msg_id)
 

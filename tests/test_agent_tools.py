@@ -13,8 +13,9 @@ if str(ROOT_DIR) not in sys.path:
 
 from agent.tools.artifacts import make_artifact_tools  # noqa: E402
 from agent.tools.browser_tools import BrowserSession  # noqa: E402
-from agent.tools.budget import LIMIT_MESSAGE, TaskBudget  # noqa: E402
+from agent.tools.budget import LIMIT_MESSAGE, TaskBudget, TaskCancelled  # noqa: E402
 from agent.tools.code_tools import make_code_tools  # noqa: E402
+from agent.tools.human import process_human_takeover_loop  # noqa: E402
 from agent.tools.kv import make_kv_tools  # noqa: E402
 
 
@@ -152,3 +153,55 @@ def test_browser_session_pins_all_ops_and_close_to_one_thread():
     assert len(seen_threads) == 4
     assert len(set(seen_threads)) == 1
     assert seen_threads[0] != threading.get_ident()
+
+
+def test_human_takeover_loop_executes_actions_and_resumes_on_reply():
+    states = [
+        {
+            "Item": {
+                "task_id": "t-live",
+                "control_mode": "HUMAN",
+                "human_actions": [{"seq": 1, "action": "click", "x": 100, "y": 200}],
+            }
+        },
+        {
+            "Item": {
+                "task_id": "t-live",
+                "control_mode": "HUMAN",
+                "human_actions": [],
+                "human_reply": "Buy the blue shirt",
+            }
+        },
+    ]
+    tbl = MagicMock()
+    tbl.get_item.side_effect = states
+    browser = MagicMock()
+    browser.execute_human_action.return_value = "Human clicked (100, 200)"
+    frames = []
+
+    outcome, detail = process_human_takeover_loop(
+        tbl=tbl,
+        task_id="t-live",
+        browser_session=browser,
+        push_frame=frames.append,
+        wait_seconds=5,
+        poll_interval=0.01,
+    )
+    assert outcome == "reply"
+    assert detail == "Buy the blue shirt"
+    browser.execute_human_action.assert_called_once()
+    assert any("Human clicked" in f for f in frames)
+
+
+def test_human_takeover_loop_raises_cancelled_on_stop():
+    tbl = MagicMock()
+    tbl.get_item.return_value = {"Item": {"task_id": "t-stop", "cancel_requested": True}}
+    with pytest.raises(TaskCancelled):
+        process_human_takeover_loop(
+            tbl=tbl,
+            task_id="t-stop",
+            browser_session=None,
+            push_frame=lambda _: None,
+            wait_seconds=5,
+            poll_interval=0.01,
+        )

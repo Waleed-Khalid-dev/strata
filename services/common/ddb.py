@@ -75,6 +75,20 @@ def save_human_reply(chat_id: str | int, reply_text: str, table=None) -> Optiona
     return str(latest["task_id"])
 
 
+def request_cancel_task(chat_id: str | int, table=None) -> Optional[str]:
+    """Mark the latest active task for `chat_id` as cancel_requested so Fargate stops cleanly."""
+    latest = get_latest_task_for_chat(chat_id, table=table)
+    if not latest or latest.get("status") not in {"RUNNING", "WAITING_HUMAN", "QUEUED"}:
+        return None
+    tbl = table or _ddb_resource().Table(TASKS_TABLE)
+    tbl.update_item(
+        Key={"task_id": latest["task_id"]},
+        UpdateExpression="SET cancel_requested = :c, updated_at = :u",
+        ExpressionAttributeValues={":c": True, ":u": utc_now_iso()},
+    )
+    return str(latest["task_id"])
+
+
 def get_latest_task_for_chat(chat_id: str | int, table=None) -> Optional[dict[str, Any]]:
     """Fetch the most recent task for a chat via chat-created-index GSI."""
     tbl = table or _ddb_resource().Table(TASKS_TABLE)

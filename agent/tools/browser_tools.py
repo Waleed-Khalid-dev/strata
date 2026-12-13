@@ -56,11 +56,81 @@ class BrowserSession:
             self._page.set_default_timeout(20000)
         return self._page
 
+    @property
+    def has_page(self) -> bool:
+        return self._page is not None
+
     def run(self, fn: Callable[[Any], Any]) -> Any:
         """Execute `fn(page)` on the dedicated Playwright thread."""
         if self._executor is None:
             self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="strata-pw")
         return self._executor.submit(lambda: fn(self._ensure_page())).result()
+
+    def capture_jpeg_bytes(self, quality: int = 65) -> Optional[bytes]:
+        """Capture fast viewport JPEG bytes for real-time live streaming."""
+        if self._page is None or self._executor is None:
+            return None
+        try:
+            return self.run(lambda page: page.screenshot(type="jpeg", quality=quality, full_page=False))
+        except Exception:
+            return None
+
+    def capture_png_bytes(self) -> Optional[bytes]:
+        """Capture PNG bytes of the active browser page for Telegram help/proof photos."""
+        if self._page is None or self._executor is None:
+            return None
+        try:
+            return self.run(lambda page: page.screenshot(type="png", full_page=False))
+        except Exception:
+            return None
+
+    def current_url(self) -> str:
+        if self._page is None or self._executor is None:
+            return ""
+        try:
+            return str(self.run(lambda page: page.url) or "")
+        except Exception:
+            return ""
+
+    def execute_human_action(self, cmd: dict[str, Any]) -> str:
+        """Execute an interactive browser action sent by the human from the Live Browser Viewer."""
+        action = str(cmd.get("action", "")).lower()
+
+        def _op(page):
+            if action == "click":
+                x = max(0, min(1280, float(cmd.get("x", 0))))
+                y = max(0, min(900, float(cmd.get("y", 0))))
+                page.mouse.click(x, y)
+                page.wait_for_timeout(350)
+                return f"Human clicked ({int(x)}, {int(y)})"
+            if action == "type":
+                text = str(cmd.get("text", ""))
+                if text:
+                    page.keyboard.type(text, delay=15)
+                return f"Human typed {len(text)} chars"
+            if action == "press":
+                key = str(cmd.get("key", "Enter"))
+                page.keyboard.press(key)
+                page.wait_for_timeout(300)
+                return f"Human pressed {key}"
+            if action == "scroll":
+                dy = float(cmd.get("dy", 450))
+                page.mouse.wheel(0, dy)
+                page.wait_for_timeout(200)
+                return f"Human scrolled {int(dy)}px"
+            if action == "goto":
+                url = str(cmd.get("url", "")).strip()
+                if url and not url.startswith(("http://", "https://")):
+                    url = "https://" + url
+                if url:
+                    page.goto(url, wait_until="domcontentloaded", timeout=20000)
+                return f"Human navigated to {page.url}"
+            if action == "back":
+                page.go_back(timeout=10000)
+                return f"Human went back to {page.url}"
+            return f"Ignored unknown action: {action}"
+
+        return str(self.run(_op))
 
     def _close_on_worker(self) -> None:
         try:
@@ -100,9 +170,17 @@ def make_browser_tools(
     artifacts_out: list[dict[str, str]],
     s3_client: Any = None,
     region: str = "us-west-2",
+    on_frame: Optional[Callable[[str], None]] = None,
 ) -> list[Callable]:
     """Create generic Playwright browser tools bound to `session` under `budget`."""
     client = s3_client or boto3.client("s3", region_name=region)
+
+    def _emit(note: str) -> None:
+        if on_frame is not None:
+            try:
+                on_frame(note)
+            except Exception:
+                pass
 
     @tool
     @budget.enforce
@@ -122,7 +200,9 @@ def make_browser_tools(
                     last_err = exc
             return f"Navigation failed for {url}: {last_err}"
 
-        return session.run(_op)
+        out = session.run(_op)
+        _emit(f"Opened {url}")
+        return out
 
     @tool
     @budget.enforce
@@ -159,7 +239,9 @@ def make_browser_tools(
             page.wait_for_timeout(400)
             return f"Clicked {selector}. Current URL: {page.url}"
 
-        return session.run(_op)
+        out = session.run(_op)
+        _emit(f"Clicked {selector}")
+        return out
 
     @tool
     @budget.enforce
@@ -174,7 +256,9 @@ def make_browser_tools(
             page.locator(selector).first.fill(value, timeout=15000)
             return f"Filled {selector}"
 
-        return session.run(_op)
+        out = session.run(_op)
+        _emit(f"Filled {selector}")
+        return out
 
     @tool
     @budget.enforce
@@ -190,7 +274,9 @@ def make_browser_tools(
             page.wait_for_timeout(400)
             return f"Pressed {key} on {selector}. Current URL: {page.url}"
 
-        return session.run(_op)
+        out = session.run(_op)
+        _emit(f"Pressed {key} on {selector}")
+        return out
 
     @tool
     @budget.enforce

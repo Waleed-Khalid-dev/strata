@@ -107,11 +107,13 @@ class StrataApiStack(Stack):
                 "TASKS_TABLE": core.tasks_table.table_name,
                 "SCHEDULES_TABLE": core.schedules_table.table_name,
                 "KV_TABLE": core.kv_table.table_name,
+                "ARTIFACT_BUCKET": core.artifacts_bucket.bucket_name,
             },
         )
-        core.tasks_table.grant_read_data(self.dashboard_fn)
+        core.tasks_table.grant_read_write_data(self.dashboard_fn)
         core.schedules_table.grant_read_data(self.dashboard_fn)
         core.kv_table.grant_read_data(self.dashboard_fn)
+        core.artifacts_bucket.grant_read(self.dashboard_fn, "live/*")
 
         self.http_api = apigwv2.HttpApi(
             self,
@@ -146,6 +148,26 @@ class StrataApiStack(Stack):
         self.http_api.add_routes(
             path="/api/dashboard",
             methods=[apigwv2.HttpMethod.GET],
+            integration=dashboard_integration,
+        )
+        self.http_api.add_routes(
+            path="/live/{task_id}",
+            methods=[apigwv2.HttpMethod.GET],
+            integration=dashboard_integration,
+        )
+        self.http_api.add_routes(
+            path="/api/live/{task_id}/state",
+            methods=[apigwv2.HttpMethod.GET],
+            integration=dashboard_integration,
+        )
+        self.http_api.add_routes(
+            path="/api/live/{task_id}/frame",
+            methods=[apigwv2.HttpMethod.GET],
+            integration=dashboard_integration,
+        )
+        self.http_api.add_routes(
+            path="/api/live/{task_id}/control",
+            methods=[apigwv2.HttpMethod.POST],
             integration=dashboard_integration,
         )
 

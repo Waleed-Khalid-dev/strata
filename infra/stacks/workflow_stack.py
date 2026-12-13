@@ -111,7 +111,7 @@ class StrataWorkflowStack(Stack):
                     ],
                 )
             ],
-            task_timeout=sfn.Timeout.duration(Duration.seconds(600)),
+            task_timeout=sfn.Timeout.duration(Duration.seconds(720)),
             result_path="$.ecs_result",
         )
         run_agent.add_retry(
