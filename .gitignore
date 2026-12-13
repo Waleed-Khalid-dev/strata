@@ -4,6 +4,9 @@
 .env.*
 *.pem
 *.key
+credentials.json
+*.sqlite
+*.db
 .bedrock_agentcore.yaml
 
 # Node / CDK
