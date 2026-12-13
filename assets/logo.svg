@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024">
+  <rect x="8" y="8" width="496" height="496" rx="108" fill="#09090B" stroke="#27272A" stroke-width="4" />
+  <!-- Strata geometric mark: three razor-sharp 45-degree precision planes -->
+  <g fill="#FAFAFA">
+    <!-- Top stratum -->
+    <polygon points="222,158 374,158 326,206 174,206" />
+    <!-- Core middle stratum -->
+    <polygon points="184,232 380,232 332,280 136,280" />
+    <!-- Base stratum -->
+    <polygon points="186,306 338,306 290,354 138,354" />
+  </g>
+</svg>

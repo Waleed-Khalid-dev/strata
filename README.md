@@ -1,33 +1,29 @@
 <div align="center">
 
-<img src="assets/logo.png" alt="Strata Logo" width="150" style="border-radius: 24px;" />
+<img src="assets/social-card.png" alt="Strata — Zero-idle autonomous AI agents on AWS Fargate" width="100%" />
 
-# Strata
-
-**Autonomous Zero-Idle Cloud AI Agent Platform on AWS**
-
-*Send plain-language tasks from Telegram. Strata spins up an isolated ephemeral AWS Fargate sandbox with Playwright Chromium and Python, executes multi-step web workflows, publishes live HTTPS sites & Excel reports, streams live progress, and shuts down to **$0.00/hr idle**.*
+<br /><br />
 
 <p>
   <a href="https://github.com/Waleed-Khalid-dev/strata/actions/workflows/ci-cd.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/Waleed-Khalid-dev/strata/ci-cd.yml?style=flat-square&label=CI%2FCD%20%28pytest%20%2B%20CDK%29&logo=githubactions&logoColor=white" alt="CI/CD Status" />
+    <img src="https://img.shields.io/github/actions/workflow/status/Waleed-Khalid-dev/strata/ci-cd.yml?style=flat-square&label=CI%2FCD&labelColor=09090B&logo=githubactions&logoColor=white" alt="CI/CD Status" />
   </a>
   <a href="https://github.com/Waleed-Khalid-dev/strata/actions/workflows/build-agent.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/Waleed-Khalid-dev/strata/build-agent.yml?style=flat-square&label=ECR%20Agent%20Build&logo=docker&logoColor=white" alt="ECR Agent Build" />
+    <img src="https://img.shields.io/github/actions/workflow/status/Waleed-Khalid-dev/strata/build-agent.yml?style=flat-square&label=ECR%20Build&labelColor=09090B&logo=docker&logoColor=white" alt="ECR Agent Build" />
   </a>
-  <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12" />
-  <img src="https://img.shields.io/badge/AWS%20CDK-v2%20%285%20Stacks%29-FF9900?style=flat-square&logo=amazonwebservices&logoColor=white" alt="AWS CDK v2" />
-  <img src="https://img.shields.io/badge/Compute-ECS%20Fargate%20%28%240%2Fhr%20Idle%29-232F3E?style=flat-square&logo=amazonecs&logoColor=white" alt="ECS Fargate" />
-  <img src="https://img.shields.io/badge/Browser-Playwright%20Chromium-2EAD33?style=flat-square&logo=playwright&logoColor=white" alt="Playwright" />
-  <img src="https://img.shields.io/badge/LLM-Gemini%203.5%20Flash--Lite-4285F4?style=flat-square&logo=google&logoColor=white" alt="Gemini 3.5 Flash-Lite" />
+  <img src="https://img.shields.io/badge/Python-3.12-18181B?style=flat-square&labelColor=09090B&logo=python&logoColor=white" alt="Python 3.12" />
+  <img src="https://img.shields.io/badge/AWS%20CDK-v2%20%285%20Stacks%29-18181B?style=flat-square&labelColor=09090B&logo=amazonwebservices&logoColor=white" alt="AWS CDK v2" />
+  <img src="https://img.shields.io/badge/ECS%20Fargate-%240%2Fhr%20Idle-18181B?style=flat-square&labelColor=09090B" alt="ECS Fargate" />
+  <img src="https://img.shields.io/badge/Browser-Playwright-18181B?style=flat-square&labelColor=09090B&logo=playwright&logoColor=white" alt="Playwright" />
+  <img src="https://img.shields.io/badge/LLM-Gemini%203.5%20Flash--Lite-18181B?style=flat-square&labelColor=09090B&logo=google&logoColor=white" alt="Gemini 3.5 Flash-Lite" />
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-38bdf8?style=flat-square" alt="MIT License" />
+    <img src="https://img.shields.io/badge/License-MIT-18181B?style=flat-square&labelColor=09090B" alt="MIT License" />
   </a>
 </p>
 
 <p>
   <a href="#visual-showcase">Visual Showcase</a> &bull;
-  <a href="#key-features">Key Features</a> &bull;
+  <a href="#key-features">Features</a> &bull;
   <a href="#architecture">Architecture</a> &bull;
   <a href="#benchmarks--evaluation">Benchmarks</a> &bull;
   <a href="#getting-started">Quick Start</a> &bull;
