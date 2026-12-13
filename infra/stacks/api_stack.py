@@ -7,7 +7,6 @@ from aws_cdk import (
     Stack,
     aws_apigatewayv2 as apigwv2,
     aws_apigatewayv2_integrations as apigwv2_int,
-    aws_iam as iam,
     aws_lambda as _lambda,
     aws_lambda_event_sources as lambda_events,
 )
@@ -72,22 +71,15 @@ class StrataApiStack(Stack):
                 "TASKS_TABLE": core.tasks_table.table_name,
                 "CONVERSATIONS_TABLE": core.conversations_table.table_name,
                 "TELEGRAM_SECRET_NAME": "strata/telegram",
-                "BEDROCK_MODEL_ID": "us.amazon.nova-2-lite-v1:0",
+                "LLM_SECRET_NAME": "strata/llm",
+                "LLM_MODEL": "gemini-3.5-flash-lite",
             },
         )
 
         core.tasks_table.grant_read_write_data(self.worker_v0_fn)
         core.conversations_table.grant_read_write_data(self.worker_v0_fn)
         core.telegram_secret.grant_read(self.worker_v0_fn)
-        self.worker_v0_fn.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=["bedrock:InvokeModel"],
-                resources=[
-                    "arn:aws:bedrock:*::foundation-model/amazon.nova-2-lite-v1:0",
-                    f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/us.amazon.nova-2-lite-v1:0",
-                ],
-            )
-        )
+        core.llm_secret.grant_read(self.worker_v0_fn)
         self.worker_v0_fn.add_event_source(
             lambda_events.SqsEventSource(
                 core.tasks_queue,

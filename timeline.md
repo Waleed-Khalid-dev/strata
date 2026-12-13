@@ -98,3 +98,19 @@ A chronological record of everything built, tested, broken, diagnosed, and resol
   - `StrataCoreStack`: DynamoDB (`strata-updates`, `strata-tasks` + `chat-created-index` GSI, `strata-conversations`), SQS `strata-tasks` + `strata-tasks-dlq` (`maxReceiveCount=3`), private encrypted S3 artifacts bucket (7-day expiry), SSM `/strata/allowed_chat_ids`, and `strata/telegram` reference.
   - `services/common/` + `services/ingest/handler.py` (`strata-ingest` behind HTTP API `POST /telegram`) + temporary `services/worker_v0/handler.py` (Nova 2 Lite Converse in `us-west-2`) + `scripts/set_webhook.py`.
 - **Quirk solved (`pytest` root path):** Running `pytest` hit `ERROR: path cannot contain [] parametrization` because the parent directory is named `[Project]`. Fixed cleanly by adding `pyproject.toml` with `testpaths = ["tests"]`; all `6/6` unit tests and `cdk synth` pass.
+
+---
+
+## Day 5 — Dec 13, 2026: Live Webhook Test & LLM Provider Pivot (`gemini-3.5-flash-lite`)
+
+### 13. Live Deployment, Webhook, and Bedrock Rejection Discovery
+- **Deployed (`StrataCoreStack` + `StrataApiStack`):** Both stacks deployed cleanly in `us-west-2`; registered Telegram webhook (`scripts/set_webhook.py`) and allowlisted chat ID in SSM `/strata/allowed_chat_ids`.
+- **What worked immediately:** Sending `"hello"` and `/status` from Telegram hit API Gateway -> `strata-ingest` -> DynamoDB (`QUEUED`) -> SQS -> `"Working on it..."` reply.
+- **Problem faced:** `strata-worker-v0` failed in CloudWatch logs with `ValidationException: Operation not allowed` on Bedrock `Converse`. Checking quotas showed AWS had also dropped `us-west-2` Nova 2 Lite from `2000.0` to `0.0`, while `us-east-2` threw `AccessDeniedException: Your account is currently being verified`. AWS Support's Dec 9 email confirmed the service team declined the Bedrock/AgentCore quota request on this account.
+- **How we resolved it:** Stored a Google Gemini API key in `us-west-2` Secrets Manager (`strata/llm`) and switched inference to **`gemini-3.5-flash-lite`** via Gemini's OpenAI-compatible endpoint (`generativelanguage.googleapis.com/v1beta/openai/chat/completions`), keeping all cloud orchestration, queues, state, sandboxes, storage, observability, and CI/CD 100% on AWS.
+- **Phase 2 Acceptance Verified (`v0-chat-loop`):**
+  - Live phone chat: `"hello"` -> `"Working on it..."` -> `"Hello! How can I help you today?"` within seconds; `/status` -> `Status: DONE`.
+  - Bad webhook secret header -> HTTP `403`.
+  - Duplicate `update_id` replay -> 1st call `200 {"ok": true, "command": "/help"}`, 2nd call `200 {"ok": true, "duplicate": true}` (zero duplicate reply).
+  - DLQ proof -> `strata-tasks-dlq` recorded `ApproximateNumberOfMessages: 1` from the earlier failed message after 3 SQS retries.
+  - Unit tests (`pytest`: `6/6` passed) and `cdk synth` clean. Tagged **`v0-chat-loop`**.

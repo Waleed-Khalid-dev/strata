@@ -105,13 +105,11 @@ def test_telegram_chunking():
     assert len(chunks[0]) == 4096 and len(chunks[1]) == 904
 
 
-def test_worker_builds_valid_alternating_messages():
+def test_worker_builds_chat_messages():
     history = [
-        {"role": "assistant", "text": "orphan"},
         {"role": "user", "text": "hi"},
-        {"role": "user", "text": "follow up"},
         {"role": "assistant", "text": "hello"},
     ]
-    msgs = worker_handler._build_converse_messages(history, "new prompt")
-    assert [m["role"] for m in msgs] == ["user", "assistant", "user"]
-    assert "hi\nfollow up" in msgs[0]["content"][0]["text"]
+    msgs = worker_handler._build_chat_messages(history, "new prompt")
+    assert [m["role"] for m in msgs] == ["system", "user", "assistant", "user"]
+    assert msgs[-1]["content"] == "new prompt"

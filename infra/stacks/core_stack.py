@@ -123,6 +123,12 @@ class StrataCoreStack(Stack):
             "strata/telegram",
         )
 
+        self.llm_secret = secretsmanager.Secret.from_secret_name_v2(
+            self,
+            "LlmSecret",
+            "strata/llm",
+        )
+
         CfnOutput(self, "ArtifactsBucketName", value=self.artifacts_bucket.bucket_name)
         CfnOutput(self, "TasksQueueUrl", value=self.tasks_queue.queue_url)
         CfnOutput(self, "TasksDlqUrl", value=self.tasks_dlq.queue_url)

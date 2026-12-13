@@ -1,41 +1,59 @@
-"""Temporary Phase 2 SQS Lambda worker calling Bedrock Nova 2 Lite."""
+"""Temporary Phase 2 SQS Lambda worker calling Gemini Flash-Lite via OpenAI-compat API."""
 
 import json
 import os
+import urllib.request
 from typing import Any
-import boto3
 
 from common import config, ddb, logging as slog, telegram
 
 logger = slog.get_logger("strata.worker_v0")
 
-MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "us.amazon.nova-2-lite-v1:0")
-_bedrock = None
+GEMINI_CHAT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 
-def _get_bedrock():
-    global _bedrock
-    if _bedrock is None:
-        _bedrock = boto3.client("bedrock-runtime", region_name=config.REGION)
-    return _bedrock
-
-
-def _build_converse_messages(history: list[dict[str, str]], current_text: str) -> list[dict[str, Any]]:
-    """Convert stored turns + current prompt into valid alternating Converse messages."""
-    raw = [*history, {"role": "user", "text": current_text}]
-    merged: list[dict[str, Any]] = []
-    for turn in raw:
+def _build_chat_messages(history: list[dict[str, str]], current_text: str) -> list[dict[str, str]]:
+    """Build OpenAI-compatible chat messages from recent turns + current user message."""
+    messages: list[dict[str, str]] = [
+        {
+            "role": "system",
+            "content": "You are Strata, a concise helpful AI assistant replying on Telegram.",
+        }
+    ]
+    for turn in history:
         role = turn.get("role", "user")
         text = (turn.get("text") or "").strip()
-        if not text:
-            continue
-        if not merged and role != "user":
-            continue
-        if merged and merged[-1]["role"] == role:
-            merged[-1]["content"][0]["text"] += f"\n{text}"
-        else:
-            merged.append({"role": role, "content": [{"text": text}]})
-    return merged
+        if role in {"user", "assistant"} and text:
+            messages.append({"role": role, "content": text})
+    messages.append({"role": "user", "content": current_text})
+    return messages
+
+
+def _call_gemini(api_key: str, model: str, messages: list[dict[str, str]], timeout: int = 45) -> str:
+    body = json.dumps(
+        {
+            "model": model,
+            "messages": messages,
+            "temperature": 0.2,
+            "max_tokens": 2048,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        GEMINI_CHAT_URL,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    choices = data.get("choices") or []
+    if not choices:
+        return "(no response)"
+    return (choices[0].get("message", {}).get("content") or "").strip() or "(no response)"
 
 
 def _mark_task_done(task_id: str) -> None:
@@ -49,8 +67,11 @@ def _mark_task_done(task_id: str) -> None:
 
 
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
-    """Process queued Telegram prompts with Nova 2 Lite and reply via Telegram."""
+    """Process queued Telegram prompts with Gemini Flash-Lite and reply via Telegram."""
     bot_token = config.get_telegram_secret()["bot_token"]
+    llm_secret = config.get_llm_secret()
+    api_key = llm_secret["api_key"]
+    model = os.environ.get("LLM_MODEL") or DEFAULT_MODEL
     processed = 0
 
     for record in event.get("Records", []):
@@ -60,23 +81,15 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         text = payload["text"]
 
         history = ddb.get_recent_turns(chat_id, limit=10)
-        messages = _build_converse_messages(history, text)
-
-        resp = _get_bedrock().converse(
-            modelId=MODEL_ID,
-            messages=messages,
-            system=[{"text": "You are Strata, a concise helpful AI assistant replying on Telegram."}],
-            inferenceConfig={"temperature": 0.2, "maxTokens": 2048},
-        )
-        blocks = resp.get("output", {}).get("message", {}).get("content", [])
-        reply = "\n".join(b["text"] for b in blocks if "text" in b).strip() or "(no response)"
+        messages = _build_chat_messages(history, text)
+        reply = _call_gemini(api_key=api_key, model=model, messages=messages)
 
         ddb.append_turn(chat_id, "user", text)
         ddb.append_turn(chat_id, "assistant", reply)
         _mark_task_done(task_id)
         telegram.send_message(bot_token, chat_id, reply)
 
-        slog.log_event(logger, "worker_v0_replied", task_id=task_id, chat_id=str(chat_id))
+        slog.log_event(logger, "worker_v0_replied", task_id=task_id, chat_id=str(chat_id), model=model)
         processed += 1
 
     return {"processed": processed}
