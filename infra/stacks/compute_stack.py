@@ -106,7 +106,6 @@ class StrataComputeStack(Stack):
                 "TASKS_TABLE": core.tasks_table.table_name,
                 "KV_TABLE": core.kv_table.table_name,
                 "LLM_SECRET_NAME": "strata/llm",
-                "TELEGRAM_SECRET_NAME": "strata/telegram",
                 "LLM_MODEL": "gemini-3.5-flash-lite",
             },
         )
