@@ -1,8 +1,12 @@
 <div align="center">
 
-<img src="assets/social-card.png" alt="Strata — Zero-idle autonomous AI agents on AWS Fargate" width="100%" />
+<img src="assets/logo.png" alt="Strata Logo" width="112" />
 
-<br /><br />
+# Strata
+
+**Zero-idle autonomous AI agents on AWS Fargate.**
+
+*Send plain-language tasks from Telegram. Strata launches an isolated ephemeral AWS Fargate sandbox with Playwright Chromium and Python, executes multi-step web workflows, publishes live HTTPS sites &amp; Excel reports, streams live progress, and shuts down to **$0.00/hr idle**.*
 
 <p>
   <a href="https://github.com/Waleed-Khalid-dev/strata/actions/workflows/ci-cd.yml">
