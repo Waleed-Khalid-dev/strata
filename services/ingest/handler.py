@@ -8,8 +8,10 @@ from typing import Any
 import boto3
 
 from common import config, ddb, logging as slog, telegram
+from scheduler_cmds import handler as sched_cmds
 
 logger = slog.get_logger("strata.ingest")
+MAX_DAILY_TASKS = int(os.environ.get("MAX_DAILY_TASKS", "30"))
 
 _sqs = None
 
@@ -38,19 +40,28 @@ def _header(event: dict[str, Any], name: str) -> str:
     return ""
 
 
-def _handle_command(cmd: str, chat_id: str | int, bot_token: str) -> None:
+def _handle_command(cmd: str, rest: str, chat_id: str | int, bot_token: str) -> None:
     if cmd == "/start":
         telegram.send_message(
             bot_token,
             chat_id,
-            "Strata online. Send a plain-language message or /help for commands.",
+            "Strata online. Send any task, or /help for commands.",
         )
         return
     if cmd == "/help":
         telegram.send_message(
             bot_token,
             chat_id,
-            "Commands:\n/start - check bot status\n/help - show this message\n/status - show latest task state\nOr send any message to run a task.",
+            (
+                "Commands:\n"
+                "/start - check bot status\n"
+                "/help - show commands\n"
+                "/status - latest task state\n"
+                "/schedule HH:MM <prompt> - daily task (Asia/Karachi)\n"
+                "/schedules - list active schedules\n"
+                "/unschedule <id> - remove schedule\n"
+                "/cost - today's estimated spend"
+            ),
         )
         return
     if cmd == "/status":
@@ -62,6 +73,23 @@ def _handle_command(cmd: str, chat_id: str | int, bot_token: str) -> None:
             bot_token,
             chat_id,
             f"Latest task: {latest['task_id']}\nStatus: {latest['status']}\nCreated: {latest['created_at']}",
+        )
+        return
+    if cmd == "/schedule":
+        telegram.send_message(bot_token, chat_id, sched_cmds.handle_schedule(chat_id, rest))
+        return
+    if cmd == "/schedules":
+        telegram.send_message(bot_token, chat_id, sched_cmds.handle_list_schedules(chat_id))
+        return
+    if cmd == "/unschedule":
+        telegram.send_message(bot_token, chat_id, sched_cmds.handle_unschedule(chat_id, rest))
+        return
+    if cmd == "/cost":
+        count, usd = ddb.get_today_spend_summary(chat_id)
+        telegram.send_message(
+            bot_token,
+            chat_id,
+            f"Today's usage (UTC): {count} task(s), estimated AWS Fargate cost ~${usd:.4f} (Gemini free tier $0.00).",
         )
 
 
@@ -106,10 +134,22 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         slog.log_event(logger, "ingest_duplicate", update_id=str(update_id))
         return _resp(200, {"ok": True, "duplicate": True})
 
-    cmd = text.split()[0].lower().split("@")[0]
-    if cmd in {"/start", "/help", "/status"}:
-        _handle_command(cmd, chat_id, bot_token)
+    parts = text.split(None, 1)
+    cmd = parts[0].lower().split("@")[0]
+    rest = parts[1] if len(parts) > 1 else ""
+    if cmd in {"/start", "/help", "/status", "/schedule", "/schedules", "/unschedule", "/cost"}:
+        _handle_command(cmd, rest, chat_id, bot_token)
         return _resp(200, {"ok": True, "command": cmd})
+
+    allowed_today, count_today = ddb.increment_daily_count(chat_id, max_daily=MAX_DAILY_TASKS)
+    if not allowed_today:
+        telegram.send_message(
+            bot_token,
+            chat_id,
+            f"Daily task cap reached ({MAX_DAILY_TASKS}/day). Try again tomorrow.",
+        )
+        slog.log_event(logger, "ingest_daily_cap", chat_id=str(chat_id), count=count_today)
+        return _resp(200, {"ok": True, "capped": True})
 
     task_id = str(uuid.uuid4())
     ddb.create_task(task_id=task_id, chat_id=chat_id, prompt=text)

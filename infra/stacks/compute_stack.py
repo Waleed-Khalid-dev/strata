@@ -104,6 +104,7 @@ class StrataComputeStack(Stack):
                 "ARTIFACT_BUCKET": core.artifacts_bucket.bucket_name,
                 "SITE_BASE_URL": self.site_base_url,
                 "TASKS_TABLE": core.tasks_table.table_name,
+                "KV_TABLE": core.kv_table.table_name,
                 "LLM_SECRET_NAME": "strata/llm",
                 "LLM_MODEL": "gemini-3.5-flash-lite",
             },
@@ -111,6 +112,7 @@ class StrataComputeStack(Stack):
 
         core.artifacts_bucket.grant_read_write(self.task_def.task_role)
         core.tasks_table.grant_read_write_data(self.task_def.task_role)
+        core.kv_table.grant_read_write_data(self.task_def.task_role)
         core.llm_secret.grant_read(self.task_def.task_role)
 
         # CodeBuild builds agent/Dockerfile -> pushes to ECR (zero local Docker required)

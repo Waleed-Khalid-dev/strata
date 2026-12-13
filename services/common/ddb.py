@@ -97,3 +97,34 @@ def append_turn(
             "ttl": int(time.time()) + ttl_days * 86400,
         }
     )
+
+
+def increment_daily_count(chat_id: str | int, max_daily: int = 30, table=None) -> tuple[bool, int]:
+    """Atomically increment per-chat daily task counter. Returns (allowed, count)."""
+    tbl = table or _ddb_resource().Table(UPDATES_TABLE)
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    key = f"daily#{chat_id}#{day}"
+    expires_at = int(time.time()) + 48 * 3600
+    resp = tbl.update_item(
+        Key={"update_id": key},
+        UpdateExpression="ADD #c :one SET #t = if_not_exists(#t, :ttl)",
+        ExpressionAttributeNames={"#c": "count", "#t": "ttl"},
+        ExpressionAttributeValues={":one": 1, ":ttl": expires_at},
+        ReturnValues="UPDATED_NEW",
+    )
+    count = int(resp["Attributes"]["count"])
+    return count <= max_daily, count
+
+
+def get_today_spend_summary(chat_id: str | int, table=None) -> tuple[int, float]:
+    """Return (task_count, estimated_cost_usd) for today (UTC) for a chat."""
+    tbl = table or _ddb_resource().Table(TASKS_TABLE)
+    today_prefix = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    resp = tbl.query(
+        IndexName="chat-created-index",
+        KeyConditionExpression=Key("chat_id").eq(str(chat_id))
+        & Key("created_at").begins_with(today_prefix),
+    )
+    items = resp.get("Items", [])
+    total_usd = sum(float(i.get("estimated_cost_usd", 0) or 0) for i in items)
+    return len(items), round(total_usd, 6)

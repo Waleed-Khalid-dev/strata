@@ -1,0 +1,12 @@
+last_checked: "2026-12-13"
+region: "us-west-2"
+source_notes:
+  fargate: "AWS Fargate Linux/x86_64 us-west-2 on-demand: $0.04048/vCPU-hr + $0.004445/GB-hr"
+  gemini: "Google AI Studio Free Tier for gemini-3.5-flash-lite ($0.00 within 15 RPM / 500 RPD)"
+rates:
+  fargate_vcpu_per_hour_usd: 0.04048
+  fargate_gb_per_hour_usd: 0.004445
+  fargate_1vcpu_2gb_per_sec_usd: 0.00001371
+  gemini_3_5_flash_lite_input_per_1m_usd: 0.0
+  gemini_3_5_flash_lite_output_per_1m_usd: 0.0
+  secrets_manager_per_secret_month_usd: 0.40

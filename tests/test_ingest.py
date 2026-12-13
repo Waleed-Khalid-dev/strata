@@ -66,6 +66,7 @@ def test_duplicate_update_does_not_enqueue_twice(monkeypatch):
         lambda uid: False if uid in seen else (seen.add(uid) or True),
     )
     monkeypatch.setattr(ingest_handler.ddb, "create_task", lambda **kw: kw)
+    monkeypatch.setattr(ingest_handler.ddb, "increment_daily_count", lambda cid, max_daily=30: (True, 1))
     monkeypatch.setattr(telegram, "send_message", lambda tok, cid, txt: None)
     sqs_mock = MagicMock()
     monkeypatch.setattr(ingest_handler, "_get_sqs", lambda: sqs_mock)
@@ -103,6 +104,21 @@ def test_telegram_chunking():
     chunks = telegram.chunk_text("a" * 5000)
     assert len(chunks) == 2
     assert len(chunks[0]) == 4096 and len(chunks[1]) == 904
+
+
+def test_daily_cap_blocks_enqueue(monkeypatch):
+    sent = []
+    monkeypatch.setattr(ingest_handler.ddb, "claim_update_id", lambda uid: True)
+    monkeypatch.setattr(ingest_handler.ddb, "increment_daily_count", lambda cid, max_daily=30: (False, 31))
+    monkeypatch.setattr(telegram, "send_message", lambda tok, cid, txt: sent.append(txt))
+    sqs_mock = MagicMock()
+    monkeypatch.setattr(ingest_handler, "_get_sqs", lambda: sqs_mock)
+
+    ev = _make_event({"update_id": 77, "message": {"chat": {"id": 111}, "text": "run task"}})
+    res = ingest_handler.lambda_handler(ev, None)
+    assert res["statusCode"] == 200
+    assert json.loads(res["body"]) == {"ok": True, "capped": True}
+    sqs_mock.send_message.assert_not_called()
 
 
 def test_worker_builds_chat_messages():

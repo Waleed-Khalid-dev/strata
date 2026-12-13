@@ -2,9 +2,11 @@
 
 import os
 import aws_cdk as cdk
-from stacks.core_stack import StrataCoreStack
 from stacks.api_stack import StrataApiStack
 from stacks.compute_stack import StrataComputeStack
+from stacks.core_stack import StrataCoreStack
+from stacks.obs_stack import StrataObsStack
+from stacks.workflow_stack import StrataWorkflowStack
 
 
 REGION = "us-west-2"
@@ -30,6 +32,28 @@ compute_stack = StrataComputeStack(
 )
 compute_stack.add_stack_dependency(core_stack)
 compute_stack.add_stack_dependency(api_stack)
+
+workflow_stack = StrataWorkflowStack(
+    app,
+    "StrataWorkflowStack",
+    core=core_stack,
+    compute=compute_stack,
+    env=env,
+)
+workflow_stack.add_stack_dependency(core_stack)
+workflow_stack.add_stack_dependency(compute_stack)
+
+obs_stack = StrataObsStack(
+    app,
+    "StrataObsStack",
+    core=core_stack,
+    api=api_stack,
+    workflow=workflow_stack,
+    env=env,
+)
+obs_stack.add_stack_dependency(core_stack)
+obs_stack.add_stack_dependency(api_stack)
+obs_stack.add_stack_dependency(workflow_stack)
 
 cdk.Tags.of(app).add("Project", "Strata")
 cdk.Tags.of(app).add("Course", "CS471")

@@ -6,6 +6,7 @@ from aws_cdk import (
     RemovalPolicy,
     Stack,
     aws_dynamodb as dynamodb,
+    aws_iam as iam,
     aws_s3 as s3,
     aws_secretsmanager as secretsmanager,
     aws_sqs as sqs,
@@ -65,6 +66,34 @@ class StrataCoreStack(Stack):
             ),
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
             time_to_live_attribute="ttl",
+            removal_policy=RemovalPolicy.DESTROY,
+        )
+
+        self.schedules_table = dynamodb.Table(
+            self,
+            "SchedulesTable",
+            table_name="strata-schedules",
+            partition_key=dynamodb.Attribute(
+                name="chat_id", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="schedule_id", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            removal_policy=RemovalPolicy.DESTROY,
+        )
+
+        self.kv_table = dynamodb.Table(
+            self,
+            "KvTable",
+            table_name="strata-kv",
+            partition_key=dynamodb.Attribute(
+                name="chat_id", type=dynamodb.AttributeType.STRING
+            ),
+            sort_key=dynamodb.Attribute(
+                name="key", type=dynamodb.AttributeType.STRING
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
             removal_policy=RemovalPolicy.DESTROY,
         )
 
@@ -128,6 +157,15 @@ class StrataCoreStack(Stack):
             "LlmSecret",
             "strata/llm",
         )
+
+        # 5. EventBridge Scheduler role allowed to enqueue scheduled tasks to SQS
+        self.scheduler_role = iam.Role(
+            self,
+            "SchedulerRole",
+            role_name="strata-scheduler-role",
+            assumed_by=iam.ServicePrincipal("scheduler.amazonaws.com"),
+        )
+        self.tasks_queue.grant_send_messages(self.scheduler_role)
 
         CfnOutput(self, "ArtifactsBucketName", value=self.artifacts_bucket.bucket_name)
         CfnOutput(self, "TasksQueueUrl", value=self.tasks_queue.queue_url)
