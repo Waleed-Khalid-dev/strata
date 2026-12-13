@@ -1,0 +1,9 @@
+scenarios:
+  - id: S2
+    name: Build and publish static website
+    prompt: >-
+      Build a one-page website for a university society called 'Cloud Club' with a title,
+      short about text, and a contact section. Publish it and give me the link.
+    expected:
+      contains_url_prefix: "https://"
+      contains_text: "Cloud Club"
