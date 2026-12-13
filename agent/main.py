@@ -14,8 +14,10 @@ from strands.models.gemini import GeminiModel
 
 from agent.prompts import SYSTEM_PROMPT
 from agent.tools.artifacts import make_artifact_tools
+from agent.tools.browser_tools import BrowserSession, make_browser_tools
 from agent.tools.budget import TaskBudget
 from agent.tools.code_tools import make_code_tools
+from agent.tools.kv import make_kv_tools
 
 DEFAULT_REGION = "us-west-2"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
@@ -91,10 +93,12 @@ def _write_task_result(
 def run_task() -> dict[str, Any]:
     region = os.environ.get("AWS_REGION", DEFAULT_REGION)
     task_id = os.environ["TASK_ID"]
+    chat_id = os.environ.get("CHAT_ID", "manual")
     prompt = os.environ["PROMPT"]
     bucket = os.environ["ARTIFACT_BUCKET"]
     site_base_url = os.environ["SITE_BASE_URL"]
     tasks_table = os.environ.get("TASKS_TABLE", "strata-tasks")
+    kv_table = os.environ.get("KV_TABLE", "")
     secret_name = os.environ.get("LLM_SECRET_NAME", "strata/llm")
     model_id = os.environ.get("LLM_MODEL", DEFAULT_MODEL)
     history_json = os.environ.get("HISTORY_JSON", "")
@@ -102,6 +106,7 @@ def run_task() -> dict[str, Any]:
     workdir = Path(f"/tmp/strata-work/{task_id}")
     budget = TaskBudget(max_calls=25, max_seconds=480.0)
     artifacts: list[dict[str, str]] = []
+    browser_session = BrowserSession()
     t0 = time.monotonic()
 
     try:
@@ -109,7 +114,7 @@ def run_task() -> dict[str, Any]:
         model = GeminiModel(
             client_args={"api_key": api_key},
             model_id=model_id,
-            params={"temperature": 0.0, "max_output_tokens": 4096},
+            params={"temperature": 0.0, "max_output_tokens": 16384},
         )
         tools = [
             *make_code_tools(workdir=workdir, budget=budget),
@@ -122,11 +127,30 @@ def run_task() -> dict[str, Any]:
                 artifacts_out=artifacts,
                 region=region,
             ),
+            *make_browser_tools(
+                session=browser_session,
+                workdir=workdir,
+                task_id=task_id,
+                bucket=bucket,
+                budget=budget,
+                artifacts_out=artifacts,
+                region=region,
+            ),
         ]
+        if kv_table:
+            tools.extend(
+                make_kv_tools(
+                    chat_id=chat_id,
+                    table_name=kv_table,
+                    budget=budget,
+                    region=region,
+                )
+            )
+
         agent = Agent(model=model, system_prompt=SYSTEM_PROMPT, tools=tools)
 
         full_prompt = prompt
-        if history_json:
+        if history_json and history_json != "[]":
             full_prompt = f"Recent conversation context (JSON):\n{history_json}\n\nCurrent task:\n{prompt}"
 
         result = _run_with_backoff(agent, full_prompt)
@@ -150,6 +174,7 @@ def run_task() -> dict[str, Any]:
         print(json.dumps(summary))
         return summary
     finally:
+        browser_session.close()
         shutil.rmtree(workdir, ignore_errors=True)
 
 

@@ -14,6 +14,7 @@ if str(ROOT_DIR) not in sys.path:
 from agent.tools.artifacts import make_artifact_tools  # noqa: E402
 from agent.tools.budget import LIMIT_MESSAGE, TaskBudget  # noqa: E402
 from agent.tools.code_tools import make_code_tools  # noqa: E402
+from agent.tools.kv import make_kv_tools  # noqa: E402
 
 
 def _by_name(tools):
@@ -94,3 +95,17 @@ def test_artifact_tools_upload_and_publish(tmp_path: Path):
     assert site_url == "https://d123.cloudfront.net/task-123/index.html"
     assert s3_mock.upload_file.call_count == 3
     assert len(artifacts_out) == 2
+
+
+def test_kv_tools_get_and_set():
+    store = {}
+    tbl = MagicMock()
+    tbl.get_item.side_effect = lambda Key: {"Item": store[Key["key"]]} if Key["key"] in store else {}
+    tbl.put_item.side_effect = lambda Item: store.__setitem__(Item["key"], Item)
+
+    budget = TaskBudget(max_calls=10)
+    tools = _by_name(make_kv_tools("chat-1", "strata-kv", budget, ddb_table=tbl))
+
+    assert tools["kv_get"]("light_price").startswith("NOT_FOUND")
+    assert "Saved" in tools["kv_set"]("light_price", "£51.77")
+    assert tools["kv_get"]("light_price") == "£51.77"
