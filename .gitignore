@@ -10,6 +10,7 @@
 node_modules/
 cdk.out/
 .cdk.staging/
+cdk.context.json
 
 # Python caches & tests
 __pycache__/
