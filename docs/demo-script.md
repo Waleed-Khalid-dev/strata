@@ -1,6 +1,6 @@
 # Strata — 5-Minute "Jaw-Drop" Live Presentation & Demo Script
 
-> **Goal:** Don't just tell the class about cloud computing — let Sir Moiz and the entire room **watch an ephemeral AWS Fargate Linux container boot from `$0/hr` idle, drive a real Chrome browser live on the projector, pause to ask Sir Moiz for a decision, build a live HTTPS site for CS471 on the spot, and shut right back down to `$0/hr` idle.**
+> **Goal:** Don't just talk about cloud architecture — let the room **watch an ephemeral AWS Fargate Linux container boot from `$0/hr` idle, drive a real Chrome browser live on the projector, pause to ask the room for a real-time decision, build & deploy an interactive Cloud Cost Calculator web app over HTTPS on the spot, and shut right back down to `$0/hr` idle.**
 
 ---
 
@@ -30,24 +30,24 @@
 
 ---
 
-### Act 2 (0:40 – 2:10) | THE CROWD-SHOCKER: Live Cloud Browser + Audience Decision (S1 + Muse Mode)
+### Act 2 (0:40 – 2:10) | THE CROWD-SHOCKER: Live Cloud Browser + Real-Time Human Decision (S1 + Muse Mode)
 - Switch to **Tab 2 (Telegram)** and paste this prompt into `@Strataabot`:
-  > `Go to https://www.saucedemo.com, log in with standard_user / secret_sauce, find the $15.99 t-shirt, and buy it for Sir Moiz (postal code 44000). If there are multiple $15.99 shirts, stop and ask me which one I want before adding to cart.`
+  > `Go to https://www.saucedemo.com, log in with standard_user / secret_sauce, find the $15.99 t-shirt, and buy it for Waleed Khalid (postal code 44000). If there are multiple $15.99 shirts, stop and ask me which one I want before adding to cart.`
 - **IMMEDIATELY** click the **`Watch Live Browser`** button on Telegram's `"Strata queued task..."` reply!
-- While Fargate boots (~60s), point briefly at **Tab 3 (Step Functions)** showing `RunAgent (ecs:runTask.sync)` spinning live, then switch right back to the **Live Browser tab** so everyone watches Chrome open `saucedemo.com`, type `standard_user`, click Login, and scan the products live!
+- While Fargate boots (~60s), flash **Tab 3 (Step Functions)** showing `RunAgent (ecs:runTask.sync)` running live, then switch right back to the **Live Browser tab** so everyone watches Chrome open `saucedemo.com`, type `standard_user`, click Login, and inspect the inventory live!
 - **THE WOW MOMENT:** Strata detects **two `$15.99` shirts**, automatically **pauses**, sends a **live photo of the store** into Telegram, and pops up the amber decision banner:
   > *"There are two $15.99 t-shirts: 1. Sauce Labs Bolt T-Shirt (Black) · 2. Test.allTheThings() T-Shirt (Red). Which one would you like to buy?"*
-- **Turn to Sir Moiz / the class and ask:** *"Sir, Black or Red?"*
-- Type whatever Sir Moiz chooses directly in Telegram plain text (e.g., `the red one` — **no `/reply` needed!**) OR inside the Live Browser banner!
-- **Watch LIVE on the projector** as Strata adds Sir Moiz's chosen shirt to cart, fills `Sir Moiz / 44000`, clicks Finish, hits `Checkout: Complete!`, and drops the crisp proof screenshot into Telegram with zero ugly URLs (`~$0.0003` total Fargate cost!).
+- **Ask the room:** *"Black or Red?"*
+- Type whatever someone calls out directly in Telegram plain text (e.g., `the red one` — **no `/reply` needed!**) OR inside the Live Browser banner!
+- **Watch LIVE on the projector** as Strata adds that exact shirt to cart, fills `Waleed Khalid / 44000`, clicks Finish, hits `Checkout: Complete!`, and drops the crisp proof screenshot into Telegram (`~$0.0003` total Fargate cost!).
 
 ---
 
 ### Act 3 (2:10 – 3:25) | Live Autonomous Web App Build & Instant HTTPS Publish (S2)
-- While Act 2's applause settles, send this personalized prompt to `@Strataabot`:
-  > `Build a sleek dark-mode landing page for CS471 Cloud Computing at NUTECH Islamabad taught by Sir Moiz, with a hero section, 3 cards explaining Serverless, Ephemeral Containers, and Zero-Idle Cost, and an interactive JavaScript AWS Fargate cost estimator slider, then publish it and send me the live URL.`
-- Tap **`Watch Live Browser`** or switch to **Tab 1 (`/dashboard`)** to show the new `RUNNING` row.
-- When Strata finishes, tap the **`Open Live Website`** inline button directly in Telegram — a live HTTPS website built from scratch for **Sir Moiz's CS471 class** opens from **private S3 (`BLOCK_ALL`)** via API Gateway `GET /sites/{task_id}/index.html`! Drag the interactive JS cost slider live!
+- Send this prompt to `@Strataabot`:
+  > `Build a sleek dark-mode Cloud Cost Calculator web app comparing Always-On EC2 + NAT Gateway vs Ephemeral AWS Fargate + Serverless, with an interactive slider for tasks per day (1 to 500) that calculates monthly cost and savings in real time, then publish it and send me the live URL.`
+- Show **Tab 1 (`/dashboard`)** updating live with the new `RUNNING` row.
+- When Strata finishes, tap **`Open Live Website`** right in Telegram — a real interactive dark-mode Cloud Cost Calculator opens live over HTTPS from **private S3 (`BLOCK_ALL`)** via API Gateway `GET /sites/{task_id}/index.html`. Drag the tasks/day slider live to visually prove Strata's own `$0/hr` idle thesis!
 
 ---
 
@@ -74,7 +74,7 @@
 
 ---
 
-## Optional Bonus Flex (If Sir Moiz Asks About Manual Browser Login / CAPTCHA Takeover)
+## Optional Bonus Flex (If Asked About Manual Browser Login / CAPTCHA Takeover)
 Send:
 > `Open https://www.saucedemo.com, stop on the login page and let me take over the live browser to log in manually, then tell me the 3 most expensive items.`
 Click **`Watch & Take Over Live Browser`** -> click the username box live on the projector, type `standard_user`, click password, type `secret_sauce`, click Login -> click **`Hand Back to Agent`** -> Strata reads the logged-in page and returns the 3 most expensive items!
@@ -83,7 +83,7 @@ Click **`Watch & Take Over Live Browser`** -> click the username box live on the
 
 ## Post-Grading Teardown Plan (Guarantees `$0.00` Ongoing Bill)
 
-> **Do NOT run this before Sir Moiz grades the project!**
+> **Do NOT run this before final grading is complete!**
 
 1. Check `/schedules` in Telegram and `/unschedule <id>` any active schedules.
 2. Destroy all 5 CDK stacks:
