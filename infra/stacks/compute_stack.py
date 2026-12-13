@@ -106,6 +106,7 @@ class StrataComputeStack(Stack):
                 "TASKS_TABLE": core.tasks_table.table_name,
                 "KV_TABLE": core.kv_table.table_name,
                 "LLM_SECRET_NAME": "strata/llm",
+                "TELEGRAM_SECRET_NAME": "strata/telegram",
                 "LLM_MODEL": "gemini-3.5-flash-lite",
             },
         )
@@ -114,6 +115,7 @@ class StrataComputeStack(Stack):
         core.tasks_table.grant_read_write_data(self.task_def.task_role)
         core.kv_table.grant_read_write_data(self.task_def.task_role)
         core.llm_secret.grant_read(self.task_def.task_role)
+        core.telegram_secret.grant_read(self.task_def.task_role)
 
         # CodeBuild builds agent/Dockerfile -> pushes to ECR (zero local Docker required)
         self.build_project = codebuild.Project(

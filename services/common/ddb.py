@@ -39,18 +39,40 @@ def claim_update_id(update_id: int | str, ttl_seconds: int = 86400, table=None) 
         raise
 
 
-def create_task(task_id: str, chat_id: str | int, prompt: str, table=None) -> dict[str, Any]:
+def create_task(
+    task_id: str,
+    chat_id: str | int,
+    prompt: str,
+    status_message_id: Optional[int] = None,
+    table=None,
+) -> dict[str, Any]:
     """Insert a QUEUED task row into strata-tasks."""
     tbl = table or _ddb_resource().Table(TASKS_TABLE)
-    item = {
+    item: dict[str, Any] = {
         "task_id": task_id,
         "chat_id": str(chat_id),
         "created_at": utc_now_iso(),
         "status": "QUEUED",
         "prompt": prompt,
     }
+    if status_message_id is not None:
+        item["status_message_id"] = int(status_message_id)
     tbl.put_item(Item=item)
     return item
+
+
+def save_human_reply(chat_id: str | int, reply_text: str, table=None) -> Optional[str]:
+    """Store a human-in-the-loop reply on the latest RUNNING/WAITING_HUMAN task for `chat_id`."""
+    latest = get_latest_task_for_chat(chat_id, table=table)
+    if not latest or latest.get("status") not in {"RUNNING", "WAITING_HUMAN", "QUEUED"}:
+        return None
+    tbl = table or _ddb_resource().Table(TASKS_TABLE)
+    tbl.update_item(
+        Key={"task_id": latest["task_id"]},
+        UpdateExpression="SET human_reply = :r, updated_at = :u",
+        ExpressionAttributeValues={":r": reply_text, ":u": utc_now_iso()},
+    )
+    return str(latest["task_id"])
 
 
 def get_latest_task_for_chat(chat_id: str | int, table=None) -> Optional[dict[str, Any]]:

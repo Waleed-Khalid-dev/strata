@@ -3,7 +3,7 @@
 from functools import wraps
 import threading
 import time
-from typing import Callable
+from typing import Callable, Optional
 
 LIMIT_MESSAGE = "LIMIT REACHED: finish now and report what you have."
 
@@ -11,12 +11,18 @@ LIMIT_MESSAGE = "LIMIT REACHED: finish now and report what you have."
 class TaskBudget:
     """Tracks tool-call count and elapsed wall-clock time for a single task."""
 
-    def __init__(self, max_calls: int = 25, max_seconds: float = 480.0) -> None:
+    def __init__(
+        self,
+        max_calls: int = 25,
+        max_seconds: float = 480.0,
+        on_tool_call: Optional[Callable[[int, str], None]] = None,
+    ) -> None:
         self.max_calls = max_calls
         self.max_seconds = max_seconds
         self.started_at = time.monotonic()
         self.calls = 0
         self._lock = threading.Lock()
+        self._on_tool_call = on_tool_call
 
     @property
     def elapsed_seconds(self) -> float:
@@ -39,6 +45,11 @@ class TaskBudget:
         def wrapper(*args, **kwargs):
             if not self.try_consume():
                 return LIMIT_MESSAGE
+            if self._on_tool_call is not None:
+                try:
+                    self._on_tool_call(self.calls, fn.__name__)
+                except Exception:
+                    pass
             return fn(*args, **kwargs)
 
         return wrapper

@@ -67,7 +67,7 @@ def test_duplicate_update_does_not_enqueue_twice(monkeypatch):
     )
     monkeypatch.setattr(ingest_handler.ddb, "create_task", lambda **kw: kw)
     monkeypatch.setattr(ingest_handler.ddb, "increment_daily_count", lambda cid, max_daily=30: (True, 1))
-    monkeypatch.setattr(telegram, "send_message", lambda tok, cid, txt: None)
+    monkeypatch.setattr(telegram, "send_message", lambda tok, cid, txt, **kw: 999)
     sqs_mock = MagicMock()
     monkeypatch.setattr(ingest_handler, "_get_sqs", lambda: sqs_mock)
 

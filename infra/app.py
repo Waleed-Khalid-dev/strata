@@ -38,9 +38,11 @@ workflow_stack = StrataWorkflowStack(
     "StrataWorkflowStack",
     core=core_stack,
     compute=compute_stack,
+    dashboard_url=api_stack.dashboard_url,
     env=env,
 )
 workflow_stack.add_stack_dependency(core_stack)
+workflow_stack.add_stack_dependency(api_stack)
 workflow_stack.add_stack_dependency(compute_stack)
 
 obs_stack = StrataObsStack(

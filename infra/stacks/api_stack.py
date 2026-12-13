@@ -94,6 +94,25 @@ class StrataApiStack(Stack):
         )
         core.artifacts_bucket.grant_read(self.sites_fn, "sites/*")
 
+        self.dashboard_fn = _lambda.Function(
+            self,
+            "DashboardFunction",
+            function_name="strata-dashboard",
+            runtime=_lambda.Runtime.PYTHON_3_12,
+            handler="dashboard.handler.lambda_handler",
+            code=services_code,
+            memory_size=256,
+            timeout=Duration.seconds(10),
+            environment={
+                "TASKS_TABLE": core.tasks_table.table_name,
+                "SCHEDULES_TABLE": core.schedules_table.table_name,
+                "KV_TABLE": core.kv_table.table_name,
+            },
+        )
+        core.tasks_table.grant_read_data(self.dashboard_fn)
+        core.schedules_table.grant_read_data(self.dashboard_fn)
+        core.kv_table.grant_read_data(self.dashboard_fn)
+
         self.http_api = apigwv2.HttpApi(
             self,
             "HttpApi",
@@ -115,8 +134,24 @@ class StrataApiStack(Stack):
                 self.sites_fn,
             ),
         )
+        dashboard_integration = apigwv2_int.HttpLambdaIntegration(
+            "DashboardIntegration",
+            self.dashboard_fn,
+        )
+        self.http_api.add_routes(
+            path="/dashboard",
+            methods=[apigwv2.HttpMethod.GET],
+            integration=dashboard_integration,
+        )
+        self.http_api.add_routes(
+            path="/api/dashboard",
+            methods=[apigwv2.HttpMethod.GET],
+            integration=dashboard_integration,
+        )
 
         self.site_base_url = f"{self.http_api.api_endpoint}/sites"
+        self.dashboard_url = f"{self.http_api.api_endpoint}/dashboard"
 
         CfnOutput(self, "ApiUrl", value=self.http_api.api_endpoint)
         CfnOutput(self, "SiteBaseUrl", value=self.site_base_url)
+        CfnOutput(self, "DashboardUrl", value=self.dashboard_url)

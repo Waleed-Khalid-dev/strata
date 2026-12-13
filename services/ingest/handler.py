@@ -40,7 +40,13 @@ def _header(event: dict[str, Any], name: str) -> str:
     return ""
 
 
-def _handle_command(cmd: str, rest: str, chat_id: str | int, bot_token: str) -> None:
+def _handle_command(
+    cmd: str,
+    rest: str,
+    chat_id: str | int,
+    bot_token: str,
+    dashboard_url: str = "",
+) -> None:
     if cmd == "/start":
         telegram.send_message(
             bot_token,
@@ -53,16 +59,42 @@ def _handle_command(cmd: str, rest: str, chat_id: str | int, bot_token: str) -> 
             bot_token,
             chat_id,
             (
-                "Commands:\n"
-                "/start - check bot status\n"
-                "/help - show commands\n"
-                "/status - latest task state\n"
-                "/schedule HH:MM <prompt> - daily task (Asia/Karachi)\n"
-                "/schedules - list active schedules\n"
-                "/unschedule <id> - remove schedule\n"
-                "/cost - today's estimated spend"
+                "<b>Strata Commands</b>\n"
+                "/start — check bot status\n"
+                "/help — show commands\n"
+                "/status — latest task state\n"
+                "/dashboard — open live web dashboard\n"
+                "/schedule HH:MM &lt;prompt&gt; — daily task (Asia/Karachi)\n"
+                "/schedules — list active schedules\n"
+                "/unschedule &lt;id&gt; — remove schedule\n"
+                "/reply &lt;text&gt; — reply to a paused agent asking for help\n"
+                "/cost — today's estimated spend"
             ),
+            parse_mode="HTML",
         )
+        return
+    if cmd == "/dashboard":
+        dash_url = dashboard_url or os.environ.get("DASHBOARD_URL", "").strip()
+        if not dash_url:
+            telegram.send_message(bot_token, chat_id, "Dashboard URL is not configured.")
+            return
+        telegram.send_message(
+            bot_token,
+            chat_id,
+            f"<b>Strata Live Dashboard</b>\n{dash_url}",
+            parse_mode="HTML",
+            reply_markup={"inline_keyboard": [[{"text": "Open Strata Dashboard", "url": dash_url}]]},
+        )
+        return
+    if cmd == "/reply":
+        if not rest.strip():
+            telegram.send_message(bot_token, chat_id, "Usage: /reply <your instruction or code>")
+            return
+        tid = ddb.save_human_reply(chat_id, rest.strip())
+        if not tid:
+            telegram.send_message(bot_token, chat_id, "No active running task waiting for a reply.")
+        else:
+            telegram.send_message(bot_token, chat_id, f"Sent your reply to active task {tid[:8]}.")
         return
     if cmd == "/status":
         latest = ddb.get_latest_task_for_chat(chat_id)
@@ -137,8 +169,10 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     parts = text.split(None, 1)
     cmd = parts[0].lower().split("@")[0]
     rest = parts[1] if len(parts) > 1 else ""
-    if cmd in {"/start", "/help", "/status", "/schedule", "/schedules", "/unschedule", "/cost"}:
-        _handle_command(cmd, rest, chat_id, bot_token)
+    if cmd in {"/start", "/help", "/status", "/dashboard", "/reply", "/schedule", "/schedules", "/unschedule", "/cost"}:
+        domain = (event.get("requestContext") or {}).get("domainName") or ""
+        dash_url = f"https://{domain}/dashboard" if domain else ""
+        _handle_command(cmd, rest, chat_id, bot_token, dashboard_url=dash_url)
         return _resp(200, {"ok": True, "command": cmd})
 
     allowed_today, count_today = ddb.increment_daily_count(chat_id, max_daily=MAX_DAILY_TASKS)
@@ -152,7 +186,13 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         return _resp(200, {"ok": True, "capped": True})
 
     task_id = str(uuid.uuid4())
-    ddb.create_task(task_id=task_id, chat_id=chat_id, prompt=text)
+    status_msg_id = telegram.send_message(
+        bot_token,
+        chat_id,
+        f"<b>Strata</b> queued task <code>{task_id[:8]}</code>...\nLaunching isolated Fargate sandbox.",
+        parse_mode="HTML",
+    )
+    ddb.create_task(task_id=task_id, chat_id=chat_id, prompt=text, status_message_id=status_msg_id)
 
     queue_url = os.environ["TASKS_QUEUE_URL"]
     _get_sqs().send_message(
@@ -165,6 +205,5 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             }
         ),
     )
-    telegram.send_message(bot_token, chat_id, "Working on it...")
     slog.log_event(logger, "ingest_queued", task_id=task_id, chat_id=str(chat_id))
     return _resp(200, {"ok": True, "task_id": task_id})

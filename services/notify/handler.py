@@ -1,8 +1,10 @@
-"""Send task completion or failure notifications to Telegram and emit CloudWatch EMF metrics."""
+"""Send task completion or failure notifications to Telegram (HTML, photos, docs, buttons) and emit EMF metrics."""
 
 import json
 import os
 import time
+import urllib.request
+from decimal import Decimal
 from typing import Any
 
 from common import config, ddb, logging as slog, telegram
@@ -11,6 +13,7 @@ logger = slog.get_logger("strata.notify")
 
 # Default us-west-2 Fargate 1 vCPU / 2 GB per-second rate (reconciled in Phase 7 infra/costs.yaml)
 FARGATE_USD_PER_SEC = float(os.environ.get("FARGATE_USD_PER_SEC", "0.0000137"))
+MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024  # 15 MB safety guard
 
 
 def _estimate_cost_usd(metrics: dict[str, Any]) -> float:
@@ -59,6 +62,43 @@ def _format_success_message(answer: str, artifacts: list[dict[str, Any]]) -> str
     return msg
 
 
+def _build_inline_keyboard(artifacts: list[dict[str, Any]]) -> dict[str, Any] | None:
+    buttons: list[list[dict[str, str]]] = []
+    for art in artifacts or []:
+        art_type = str(art.get("type", "")).lower()
+        url = str(art.get("url", "")).strip()
+        name = str(art.get("name", "Open Link")).strip()
+        if art_type == "site" and url.startswith("http"):
+            buttons.append([{"text": "Open Live Website", "url": url}])
+        elif art_type == "file" and url.startswith("http"):
+            buttons.append([{"text": f"Download {name}", "url": url}])
+    dash_url = os.environ.get("DASHBOARD_URL", "").strip()
+    if dash_url:
+        buttons.append([{"text": "Open Strata Dashboard", "url": dash_url}])
+    return {"inline_keyboard": buttons} if buttons else None
+
+
+def _send_artifact_media(bot_token: str, chat_id: str, artifacts: list[dict[str, Any]]) -> None:
+    """Best-effort delivery of screenshots as Telegram photos and files (.xlsx/.csv) as documents."""
+    for art in artifacts or []:
+        art_type = str(art.get("type", "")).lower()
+        url = str(art.get("url", "")).strip()
+        name = str(art.get("name", "artifact")).strip()
+        if not url.startswith("http") or art_type == "site":
+            continue
+        try:
+            with urllib.request.urlopen(url, timeout=15) as resp:
+                raw = resp.read(MAX_ATTACHMENT_BYTES + 1)
+            if not raw or len(raw) > MAX_ATTACHMENT_BYTES:
+                continue
+            if art_type == "screenshot" or name.lower().endswith((".png", ".jpg", ".jpeg")):
+                telegram.send_photo(bot_token, chat_id, raw, filename=name, caption=f"Screenshot: {name}")
+            elif art_type == "file":
+                telegram.send_document(bot_token, chat_id, raw, filename=name, caption=f"Artifact: {name}")
+        except Exception as exc:
+            slog.log_event(logger, "notify_media_skip", name=name, error=str(exc))
+
+
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     """Notify user on Telegram for task success or failure and record cost/EMF metrics."""
     task_id = event["task_id"]
@@ -66,20 +106,29 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     ok = bool(event.get("ok", True))
 
     bot_token = config.get_telegram_secret()["bot_token"]
+    tbl = ddb._ddb_resource().Table(ddb.TASKS_TABLE)
+    item = tbl.get_item(Key={"task_id": task_id}).get("Item") or {}
+    status_msg_id = item.get("status_message_id")
 
     if not ok:
         _emit_emf(task_id=task_id, success=False, duration_s=0.0, tool_calls=0, cost_usd=0.0)
         if chat_id != "manual" and not chat_id.startswith("eval-"):
+            if status_msg_id:
+                telegram.edit_message(
+                    bot_token,
+                    chat_id,
+                    int(status_msg_id),
+                    f"<b>Strata</b> task <code>{task_id[:8]}</code> failed.",
+                )
             telegram.send_message(
                 bot_token,
                 chat_id,
-                f"Sorry, task {task_id} failed or timed out. Check /status or try again.",
+                f"Sorry, task <code>{task_id}</code> failed or timed out. Check /status or try again.",
+                parse_mode="HTML",
             )
         slog.log_event(logger, "notify_failed_sent", task_id=task_id, chat_id=chat_id)
         return {"notified": True, "ok": False}
 
-    tbl = ddb._ddb_resource().Table(ddb.TASKS_TABLE)
-    item = tbl.get_item(Key={"task_id": task_id}).get("Item") or {}
     answer = str(item.get("answer") or "(no answer returned)")
     artifacts = item.get("artifacts") or []
     metrics = item.get("metrics") or {}
@@ -90,8 +139,6 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     cost_usd = _estimate_cost_usd(metrics)
 
     # Store estimated cost on the task row for Phase 7 /cost aggregation
-    from decimal import Decimal
-
     tbl.update_item(
         Key={"task_id": task_id},
         UpdateExpression="SET estimated_cost_usd = :c, updated_at = :u",
@@ -105,9 +152,26 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         ddb.append_turn(chat_id, "user", prompt)
         ddb.append_turn(chat_id, "assistant", answer[:2000])
 
-    reply = _format_success_message(answer, artifacts)
+    reply_raw = _format_success_message(answer, artifacts)
+    reply_html = telegram.markdown_to_telegram_html(reply_raw)
+    reply_markup = _build_inline_keyboard(artifacts)
+
     if chat_id != "manual" and not chat_id.startswith("eval-"):
-        telegram.send_message(bot_token, chat_id, reply)
+        if status_msg_id:
+            telegram.edit_message(
+                bot_token,
+                chat_id,
+                int(status_msg_id),
+                f"<b>Strata</b> finished <code>{task_id[:8]}</code> in {duration_s:.1f}s ({tool_calls} tools, ~${cost_usd:.4f}).",
+            )
+        telegram.send_message(
+            bot_token,
+            chat_id,
+            reply_html,
+            parse_mode="HTML",
+            reply_markup=reply_markup,
+        )
+        _send_artifact_media(bot_token, chat_id, artifacts)
 
     _emit_emf(
         task_id=task_id,

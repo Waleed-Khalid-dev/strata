@@ -52,7 +52,7 @@ def test_notify_success_formats_artifacts_and_sends(monkeypatch):
     monkeypatch.setattr(ddb, "append_turn", lambda *a, **kw: None)
 
     sent = []
-    monkeypatch.setattr(telegram, "send_message", lambda tok, cid, txt: sent.append((cid, txt)))
+    monkeypatch.setattr(telegram, "send_message", lambda tok, cid, txt, **kw: sent.append((cid, txt, kw)))
 
     out = notify_handler.lambda_handler({"task_id": "t-1", "chat_id": "111", "ok": True}, None)
     assert out["ok"] is True
@@ -62,9 +62,27 @@ def test_notify_success_formats_artifacts_and_sends(monkeypatch):
 
 def test_notify_failure_sends_friendly_apology(monkeypatch):
     monkeypatch.setattr(config, "get_telegram_secret", lambda: {"bot_token": "tok"})
+    fake_table = MagicMock()
+    fake_table.get_item.return_value = {"Item": {}}
+    fake_ddb = MagicMock()
+    fake_ddb.Table.return_value = fake_table
+    monkeypatch.setattr(notify_handler.ddb, "_ddb_resource", lambda: fake_ddb)
     sent = []
-    monkeypatch.setattr(telegram, "send_message", lambda tok, cid, txt: sent.append((cid, txt)))
+    monkeypatch.setattr(telegram, "send_message", lambda tok, cid, txt, **kw: sent.append((cid, txt)))
 
     out = notify_handler.lambda_handler({"task_id": "t-fail", "chat_id": "111", "ok": False}, None)
     assert out == {"notified": True, "ok": False}
     assert "t-fail" in sent[0][1]
+
+
+def test_markdown_to_telegram_html_strips_url_bold_and_formats():
+    raw = (
+        "Built **NUTECH Cloud Club** with *3 cards* and `openpyxl`.\n"
+        "**https://example.com/sites/abc/index.html**"
+    )
+    out = telegram.markdown_to_telegram_html(raw)
+    assert "<b>NUTECH Cloud Club</b>" in out
+    assert "<i>3 cards</i>" in out
+    assert "<code>openpyxl</code>" in out
+    assert "https://example.com/sites/abc/index.html" in out
+    assert "index.html**" not in out

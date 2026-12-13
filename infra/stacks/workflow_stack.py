@@ -28,6 +28,7 @@ class StrataWorkflowStack(Stack):
         construct_id: str,
         core: StrataCoreStack,
         compute: StrataComputeStack,
+        dashboard_url: str = "",
         **kwargs,
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
@@ -53,6 +54,7 @@ class StrataWorkflowStack(Stack):
                 "TASKS_TABLE": core.tasks_table.table_name,
                 "CONVERSATIONS_TABLE": core.conversations_table.table_name,
                 "TELEGRAM_SECRET_NAME": "strata/telegram",
+                "DASHBOARD_URL": dashboard_url,
             },
         )
         core.tasks_table.grant_read_write_data(self.notify_fn)
