@@ -6,6 +6,7 @@ Everything needed to understand, present, or audit the **Strata** CS471 Cloud Co
 
 | File | Purpose | When to read it |
 |---|---|---|
+| [COMPLETE_PROJECT_GUIDE.md](COMPLETE_PROJECT_GUIDE.md) | **Master Head-to-Tail Project Bible & Viva Defense Guide.** Single self-contained reference covering all 15 AWS services, secrets/security, every request lifecycle (including Muse-style Live Browser Takeover), codebase map, all 10 engineering pivots, benchmarks, and 18 viva Q&A answers. | **Start here** for presentation/viva prep or to upload to an LLM for a complete explanation. |
 | [ROADMAP.md](ROADMAP.md) | **Master technical specification & phase plan.** Contains the architecture diagram, fixed design decisions, working agreement, phase 0–11 steps, troubleshooting playbook, and cut line. | Read this to understand *what* Strata is and *how* every phase is structured. |
 | [PROGRESS.md](PROGRESS.md) | **Live status dashboard.** One-page snapshot of completed phases, current step, hours spent, and active blockers. | Read this first for a 10-second status check. |
 | [DECISIONS.md](DECISIONS.md) | **Architecture Decision Record (ADR) log.** Every deviation from the original plan (e.g., `us-east-1` -> `us-west-2`, AgentCore -> ephemeral ECS Fargate, Bedrock Nova -> Gemini 3.5 Flash-Lite) with date, reason, and evidence. | Read this to explain *why* architectural choices and pivots were made. |

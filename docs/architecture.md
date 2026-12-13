@@ -12,8 +12,9 @@ flowchart TB
     subgraph AWS["AWS Cloud (us-west-2) — 5 CDK Stacks"]
         subgraph API["StrataApiStack"]
             APIGW["API Gateway HTTP API\n(strata-http-api)"]
-            Ingest["Lambda: strata-ingest\n(auth, dedupe, 30/day cap,\n/status /schedule /cost)"]
+            Ingest["Lambda: strata-ingest\n(auth, dedupe, 30/day cap,\n/live /stop /reply /dashboard /schedule /cost)"]
             Sites["Lambda: strata-sites\n(HTTPS proxy GET /sites/{proxy+})"]
+            Dash["Lambda: strata-dashboard\n(GET /dashboard & GET /live/{task_id} takeover)"]
         end
 
         subgraph Core["StrataCoreStack"]

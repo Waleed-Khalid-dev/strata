@@ -471,6 +471,7 @@ Then delete retained secrets (`strata/telegram`, `strata/llm`) with `--force-del
 
 All design records, engineering logs, and course deliverables live inside [`docs/`](docs/INDEX.md):
 
+- [docs/COMPLETE_PROJECT_GUIDE.md](docs/COMPLETE_PROJECT_GUIDE.md) — **Master head-to-tail project bible & viva defense Q&A** (all 15 AWS services, secrets, lifecycles & pivots)
 - [docs/INDEX.md](docs/INDEX.md) — Guide to every document in the repository
 - [docs/architecture.md](docs/architecture.md) — System architecture diagram & trade-offs
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Master technical specification & phase plan
