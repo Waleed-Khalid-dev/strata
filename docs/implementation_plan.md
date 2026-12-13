@@ -1,6 +1,8 @@
 # Strata — End-to-End Implementation Plan
 
-> **Note (2026-12-07, Phase 1.8 pivot):** After >33 hours of `0.0` quotas on `us-east-1` Bedrock and all-region `bedrock-agentcore`, [ROADMAP.md](ROADMAP.md) and [DECISIONS.md](DECISIONS.md) were updated to target **`us-west-2`** (verified Bedrock Nova 2 Lite + Fargate) and **ephemeral per-task ECS Fargate containers** (`ecs:runTask.sync`) in place of AgentCore Runtime/Browser/Code Interpreter.
+> **Pivot Notes (see `docs/ROADMAP.md` and `docs/DECISIONS.md` for live source of truth):**
+> 1. **2026-12-07 (Phase 1.8):** Pivoted from `us-east-1` + AgentCore to **`us-west-2`** + **ephemeral per-task ECS Fargate containers** (`ecs:runTask.sync`) after `0.0` quotas and >33h Support delay.
+> 2. **2026-12-13 (Phase 2.8):** Pivoted LLM inference from AWS Bedrock Nova 2 Lite to **Google `gemini-3.5-flash-lite`** (key in `us-west-2` AWS Secrets Manager `strata/llm`) after AWS Accounts & Billing declined the Bedrock/AgentCore quota request on Dec 9.
 
 ## Goal Description
 

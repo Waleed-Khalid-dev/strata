@@ -1,10 +1,12 @@
 # Strata: agent instructions
-- The source of truth is ROADMAP.md. Follow section 0 (working agreement). Update PROGRESS.md after every step.
-- Python 3.12, AWS CDK (Python), region us-west-2, resource prefix `strata-`, AWS profile `strata`.
+- The source of truth is `docs/ROADMAP.md`. Follow section 0 (working agreement).
+- Update `docs/PROGRESS.md` and `docs/timeline.md` after every step, and log every decision or deviation in `docs/DECISIONS.md` on the go.
+- Python 3.12, AWS CDK (Python), region `us-west-2`, resource prefix `strata-`, AWS profile `strata`.
+- LLM inference: Google `gemini-3.5-flash-lite` via OpenAI-compatible endpoint (`strata/llm` in AWS Secrets Manager).
 - Public GitHub repo: never commit `.bedrock_agentcore.yaml`, AWS Account IDs, runtime ARNs, or secrets.
-- Terminal commands that create/change/delete AWS resources require explicit user approval. Never create NAT Gateways or always-on EC2/Fargate services.
-- Never print, request or commit secrets (bot token, access keys). Secrets live in AWS Secrets Manager.
-- Verify AWS APIs/CLI flags/CDK constructs in current docs before use; log deviations in DECISIONS.md.
+- Terminal commands that create/change/delete AWS resources require explicit user approval (`go`). Never create NAT Gateways or always-on EC2/Fargate services.
+- Never print, request, or commit secrets (bot token, API keys, access keys). Secrets live in AWS Secrets Manager (`strata/telegram`, `strata/llm`).
+- Verify AWS APIs/CLI flags/CDK constructs in current docs before use; log deviations in `docs/DECISIONS.md`.
 - Every step ends with an acceptance test and evidence. Commit after each step: `phaseN.step: message`.
 - Always close Playwright browsers/pages in `finally` and ensure ephemeral Fargate tasks exit cleanly on completion or timeout.
 - Tests: `pytest`; infra check: `cdk synth`.

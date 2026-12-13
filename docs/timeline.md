@@ -114,3 +114,6 @@ A chronological record of everything built, tested, broken, diagnosed, and resol
   - Duplicate `update_id` replay -> 1st call `200 {"ok": true, "command": "/help"}`, 2nd call `200 {"ok": true, "duplicate": true}` (zero duplicate reply).
   - DLQ proof -> `strata-tasks-dlq` recorded `ApproximateNumberOfMessages: 1` from the earlier failed message after 3 SQS retries.
   - Unit tests (`pytest`: `6/6` passed) and `cdk synth` clean. Tagged **`v0-chat-loop`**.
+
+### 14. Pre-Phase 3 Documentation Audit & Consolidation
+- **What we did:** Audited all project documents to remove stale Bedrock/Nova references in active phases, moved `ROADMAP.md`, `PROGRESS.md`, `DECISIONS.md`, `timeline.md`, `implementation_plan.md`, and both proposal `.docx` files into `docs/`, and created `docs/INDEX.md` as a single entry guide for reviewing or explaining the entire project. Updated `AGENTS.md` and `README.md` to reference `docs/` and enforce updating `PROGRESS.md`, `DECISIONS.md`, and `timeline.md` on the go.

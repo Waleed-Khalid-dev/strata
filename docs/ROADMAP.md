@@ -52,7 +52,7 @@ My OS is: <Windows/macOS/Linux>. Start at Phase 0, step 0.1. Create PROGRESS.md 
 
 ## 1. The project on one page
 
-**What:** Strata lets a user send a plain-language task from Telegram. An AI agent (Amazon Nova 2 Lite on Bedrock, orchestrated with the Strands Agents SDK, executed inside an ephemeral per-task AWS ECS Fargate container) completes it by using an isolated headless **browser** (Playwright Chromium) and an isolated **code/terminal sandbox**, then sends back the result. Containers run one per task and exit immediately when done.
+**What:** Strata lets a user send a plain-language task from Telegram. An AI agent (Google **Gemini 3.5 Flash-Lite**, orchestrated with the Strands Agents SDK, executed inside an ephemeral per-task AWS ECS Fargate container) completes it by using an isolated headless **browser** (Playwright Chromium) and an isolated **code/terminal sandbox**, then sends back the result. Containers run one per task and exit immediately when done.
 
 **Core scenarios (must work, weeks 2 to 3):**
 
@@ -67,7 +67,7 @@ My OS is: <Windows/macOS/Linux>. Start at Phase 0, step 0.1. Create PROGRESS.md 
 
 **Success criteria for the course:** deployed system; code and IaC in GitHub; architecture diagram; final report with **measured** success rate, latency and cost per task; live demo.
 
-**Constraints:** **$120.00** active AWS credit (verified to cover Bedrock, ECS/Fargate, ECR, CodeBuild, Lambda, S3, CloudFront); 4 weeks; solo student; region **us-west-2** (pivoted from `us-east-1` after >33h Support delay on `0.0` `us-east-1` Bedrock & AgentCore quotas).
+**Constraints:** **$120.00** active AWS credit (verified to cover ECS/Fargate, ECR, CodeBuild, Lambda, Step Functions, S3, CloudFront, Secrets Manager, CloudWatch); 4 weeks; solo student; region **us-west-2** (pivoted from `us-east-1` + Bedrock/AgentCore after AWS Dec 9 quota denial).
 
 ---
 
@@ -87,7 +87,7 @@ API Gateway (HTTP API) ──► Lambda strata-ingest ──► DynamoDB (dedupe
                                                      │ 1 MarkRunning  (DynamoDB UpdateItem)
                                                      │ 2 RunAgent ──► ECS Fargate RunTask (.sync, public subnet, no NAT)
                                                      │                    │ Strands Agent (Python 3.12 container, built via CodeBuild -> ECR)
-                                                     │                    ├─► Bedrock Converse: Nova 2 Lite (us-west-2)
+                                                     │                    ├─► Google Gemini 3.5 Flash-Lite (OpenAI-compat API, key in Secrets Manager strata/llm)
                                                      │                    ├─► Local Playwright Chromium (closed in finally)
                                                      │                    ├─► Isolated shell / Python / files (/tmp workspace)
                                                      │                    └─► S3 artifacts bucket ─► CloudFront (sites/*)
@@ -107,7 +107,7 @@ Cross-cutting: CloudWatch (logs, dashboard, alarms) · AWS Budgets · Secrets Ma
 
 | Topic | Decision |
 |---|---|
-| Region | `us-west-2` for everything (verified Nova 2 Lite `2000` RPM + Fargate `100` burst rate) |
+| Region | `us-west-2` for everything (verified Fargate `100` burst rate, Phase 2 `v0-chat-loop` live) |
 | Model | Google **Gemini 3.5 Flash-Lite** (`gemini-3.5-flash-lite`, API key stored in AWS Secrets Manager `strata/llm`) via OpenAI-compatible / Gemini SDK endpoint (pivoted from Bedrock Nova 2 Lite after AWS Dec 9 quota denial). |
 | Agent framework | Strands Agents SDK (Python 3.12) |
 | Agent hosting | Ephemeral per-task **AWS ECS Fargate** (`ecs:runTask.sync`, public subnet `assignPublicIp=ENABLED`, zero NAT Gateway, image built by CodeBuild -> ECR — no local Docker required) |
@@ -123,24 +123,23 @@ Cross-cutting: CloudWatch (logs, dashboard, alarms) · AWS Budgets · Secrets Ma
 
 ---
 
-## 4. Facts checked (2026-12-07) and facts still to verify
+## 4. Facts checked (2026-12-13) and facts still to verify
 
 **Checked against AWS CLI, live calls, and documentation:**
 
-- Nova 2 Lite is active in `us-west-2` (`2000` RPM / `8M` TPM) via `us.amazon.nova-2-lite-v1:0` (`GATE_1_NOVA: PASS`, 2.11s latency, `tool_use` verified) and appeared in Cost Explorer (`Amazon Bedrock`).
-- AWS Credits (`$120.00` active through `10/19/2027`) explicitly cover Amazon Bedrock, ECS/Fargate, ECR, CodeBuild, Lambda, Step Functions, API Gateway, DynamoDB, SQS, S3, CloudFront, Secrets Manager, and CloudWatch.
+- AWS Support (Dec 9) formally declined restoring `0.0` Bedrock and AgentCore quotas on this account; `us-west-2` Bedrock was also zeroed. Inference pivoted to Google **`gemini-3.5-flash-lite`** via OpenAI-compatible API (`strata/llm` in Secrets Manager), verified live in `strata-worker-v0` (`v0-chat-loop`).
+- AWS Credits (`$120.00` active through `10/19/2027`) explicitly cover ECS/Fargate, ECR, CodeBuild, Lambda, Step Functions, API Gateway, DynamoDB, SQS, S3, CloudFront, Secrets Manager, and CloudWatch.
 - AWS Fargate quotas in `us-west-2` are active (`Fargate On-Demand Burst Launch Rate: 100.0`, `Fargate Spot Sustained Launch Rate: 20.0`).
-- `us-east-1` Bedrock and all-region `bedrock-agentcore` core quotas remained `0.0` after >33h Support wait, triggering the planned Fargate container pivot (`DECISIONS.md`).
 - Step Functions Standard supports native synchronous ECS Fargate `arn:aws:states:::ecs:runTask.sync` without any polling Lambda.
 
 **NOT verified yet: test early, never assume:**
 
 | Item | Where it is tested |
 |---|---|
-| Exact CodeBuild -> ECR -> Fargate Playwright image build time & container startup latency | Phase 3 (steps 3.4–3.6) |
-| Unit prices (Nova 2 Lite tokens in `us-west-2`, Fargate vCPU/GB-second rates) | Phase 7: copy from official pricing pages on the day |
-| Nova 2 Lite's reliability with Playwright tools (`S1`, `S3`) | Phase 5 decision gate DG-5 |
-| Live Fargate task concurrency ceiling under account VPC/ENI/Fargate quotas | Phase 9 (step 9.4) |
+| Exact CodeBuild -> ECR -> Fargate Playwright image build time & container startup latency | Phase 3 (steps 3.5–3.7) |
+| Unit prices (Fargate vCPU/GB-second rates in `us-west-2`, Gemini Flash-Lite paid vs free tier) | Phase 7: copy from official pricing pages on the day |
+| `gemini-3.5-flash-lite` reliability with Playwright tools (`S1`, `S3`) and 15 RPM pacing | Phase 5 decision gate DG-5 |
+| Live Fargate task concurrency ceiling under account VPC/ENI/Fargate quotas & Gemini RPM | Phase 9 (step 9.4) |
 
 ---
 
@@ -148,18 +147,18 @@ Cross-cutting: CloudWatch (logs, dashboard, alarms) · AWS Budgets · Secrets Ma
 
 ```
 strata/
-├── ROADMAP.md  AGENTS.md  PROGRESS.md  DECISIONS.md  README.md  timeline.md
+├── README.md  AGENTS.md  pyproject.toml  .gitignore
+├── docs/                     # All project docs: INDEX.md, ROADMAP.md, PROGRESS.md, DECISIONS.md, timeline.md, implementation_plan.md, proposals/, report/
 ├── infra/                    # CDK app (Python): stacks, constructs, costs.yaml
 ├── services/                 # Lambda code
-│   ├── ingest/  starter/  notify/  scheduler_cmds/
+│   ├── ingest/  worker_v0/  starter/  notify/  scheduler_cmds/
 │   └── common/               # telegram.py, ddb.py, config.py, logging.py
 ├── agent/                    # Ephemeral Fargate container agent code
 │   ├── Dockerfile  buildspec.yml  main.py  prompts.py  requirements.txt
 │   └── tools/                # code_tools.py, browser_tools.py, artifacts.py, kv.py, budget.py
 ├── scripts/                  # gate_*.py smoke tests, set_webhook.py, helpers
 ├── eval/                     # scenarios.yaml, run_eval.py, results/
-├── tests/                    # pytest unit tests
-└── docs/                     # architecture.md/png, report/, demo-script.md
+└── tests/                    # pytest unit tests
 ```
 
 `.gitignore` excludes: `.venv/ node_modules/ cdk.out/ .env *.pem .bedrock_agentcore.yaml .DS_Store __pycache__/ eval/results/*.png` (keep CSVs). Repo is **public**: never commit AWS Account IDs, ARNs, or secrets.
@@ -224,7 +223,7 @@ Goal: message the bot from a phone and get a model reply, with duplicate-safe, a
 | 2.5 | AG | Lambda **`strata-ingest`** (Python 3.12, 256 MB, 10 s) behind an **HTTP API** route `POST /telegram`. Logic: (1) verify header `X-Telegram-Bot-Api-Secret-Token` equals `webhook_secret` else return 403; (2) ignore non-message updates; (3) if chat is not allow-listed, reply with "Not authorized. Your chat id is `<id>`" and stop; (4) handle `/start`, `/help`, `/status` inline; (5) dedupe by conditional put on `update_id` (duplicate → still return 200, do nothing); (6) create task row `QUEUED`; (7) send SQS message `{task_id, chat_id, text}`; (8) send "Working on it…" via Telegram; (9) return 200 fast. Always return 200 for anything Telegram should not retry. |
 | 2.6 | YOU | Send any message to the bot → it replies with your chat id → put the id in SSM `/strata/allowed_chat_ids` (console or CLI, AG guides). |
 | 2.7 | AG | `scripts/set_webhook.py`: read the secret via boto3 (`us-west-2`) and call Telegram `setWebhook` with `url=<ApiUrl>/telegram`, `secret_token`, `allowed_updates=["message"]`, `drop_pending_updates=true`; then `getWebhookInfo`. (Run only after "go".) |
-| 2.8 | AG | Temporary Lambda **`worker_v0`** (SQS trigger): load the last 10 turns from `strata-conversations`, call Nova 2 Lite (`us.amazon.nova-2-lite-v1:0` in `us-west-2`) via Converse, store the turn, reply on Telegram (split messages over 4096 chars). Replaced in Phase 4. |
+| 2.8 | AG | Temporary Lambda **`worker_v0`** (SQS trigger): load the last 10 turns from `strata-conversations`, call `gemini-3.5-flash-lite` (via `strata/llm` in Secrets Manager), store the turn, reply on Telegram (split messages over 4096 chars). Replaced in Phase 4. |
 | 2.9 | AG | Unit tests (pytest) for ingest: bad secret → 403; duplicate update → no second enqueue; unauthorized chat → rejection message; `/status` works. |
 
 **DONE WHEN:** (a) from phone: "hello" → reply in ≲10 s; (b) replaying the same update body with `curl` does **not** create a second reply; (c) a poison message lands in the DLQ after 3 tries; (d) tests pass; `git tag v0-chat-loop`.
@@ -248,7 +247,7 @@ Goal: message the bot from a phone and get a model reply, with duplicate-safe, a
 
 **DONE WHEN:** the returned CloudFront URL opens in phone/browser and shows the page; the ECS task exits cleanly with `0` running tasks remaining; S2 is added to `eval/scenarios.yaml`.
 
-**Pitfalls:** forgetting `assignPublicIp=ENABLED` on Fargate task (cannot reach Bedrock/S3/sites without NAT or public IP) · `AccessDenied` on Bedrock (missing inference-profile ARN or foundation-model ARN in IAM) · tool-call JSON cut off (raise `max_tokens` ≥ 3000).
+**Pitfalls:** forgetting `assignPublicIp=ENABLED` on Fargate task (cannot reach Gemini API/S3/sites without NAT or public IP) · missing `strata/llm` read grant on task role · HTTP `429` rate limiting on Gemini free tier (use exponential backoff).
 
 ---
 
@@ -274,7 +273,7 @@ Goal: message the bot from a phone and get a model reply, with duplicate-safe, a
 |---|---|---|
 | 5.1 | AG | Add `agent/tools/browser_tools.py` using local headless **Playwright + Chromium** inside the Fargate container: `open_url`, `page_text` (trimmed ~6,000 chars + interactive elements list with role, label, selector), `click`, `fill`, `press`, `wait_for`, `screenshot` (to S3), `extract_table`. One Playwright browser context per task, **always closed in `finally`**. |
 | 5.2 | AG | Run S1 **10 times** (scripted) and record success, steps, time, tokens. Success = confirmation text seen *and* correct item bought. |
-| 5.3 | BOTH | **Decision gate DG-5:** if custom Playwright tools + Nova 2 Lite succeed ≥ 7/10 → keep them. Otherwise evaluate prompt/DOM tuning or fallback ladder. |
+| 5.3 | BOTH | **Decision gate DG-5:** if custom Playwright tools + `gemini-3.5-flash-lite` succeed ≥ 7/10 → keep them. Otherwise evaluate prompt/DOM tuning or fallback ladder. |
 | 5.4 | AG | Tune element extraction / prompts if needed and re-run 10-run S1 check. |
 | 5.5 | AG | **S1 prompt:** *"Go to https://www.saucedemo.com, log in with standard_user / secret_sauce, find the cheapest item, add it to the cart, and check out using first name Test, last name Student, postal code 12345. Tell me the item you bought and the confirmation message."* Expected: Sauce Labs Onesie, `"Thank you for your order!"`. |
 | 5.6 | AG | **S3 prompt:** *"On https://books.toscrape.com open the Travel category. Compare all books on page 1 by price and rating, build an Excel spreadsheet with a script (sorted by rating then price), and send it to me."* Uses preinstalled `openpyxl` and returns a presigned S3 link. |
@@ -284,13 +283,13 @@ Goal: message the bot from a phone and get a model reply, with duplicate-safe, a
 
 **Fallback ladder if DG-5 still fails (ask the student before choosing):**
 1. Improve prompts/tool output (shorter page text, cleaner element lists) and retest.
-2. Try a stronger Bedrock model in `us-west-2` **only if** credits & quotas allow (check `list-inference-profiles` + Service Quotas first).
+2. Try a stronger Gemini model (e.g. `gemini-2.5-flash` / `gemini-3-flash`) within free-tier quotas.
 3. Reduce the browser claim to "one reliable browser scenario" and report honest numbers.
 4. A deterministic Playwright script for the demo flow, **clearly disclosed** as scripted in the report.
 
 **DONE WHEN:** S1 and S3 each have 10 recorded runs with success rate, and the DG-5 decision is logged. `git tag v2-browser`.
 
-**Pitfalls:** page text too long for Nova's attention · missing Chromium shared libs in slim Docker image (use `mcr.microsoft.com/playwright/python` base image or `playwright install-deps chromium`) · agent loops on a popup (step cap catches it).
+**Pitfalls:** page text too long for the model's attention · missing Chromium shared libs in slim Docker image (use `mcr.microsoft.com/playwright/python` base image) · agent loops on a popup (step cap catches it) · Gemini 15 RPM throttling (add backoff).
 
 ---
 
@@ -312,7 +311,7 @@ Goal: message the bot from a phone and get a model reply, with duplicate-safe, a
 | Step | Who | Action |
 |---|---|---|
 | 7.1 | AG | Per task, record in `strata-tasks`: duration, tool-call count, input/output tokens (from Strands metrics), Fargate runtime seconds, status, estimated cost. Emit CloudWatch **custom metrics** (namespace `Strata`: `TaskDuration`, `TaskSuccess`, `TaskCostUSD`, `ToolCalls`) via Embedded Metric Format logs from `strata-notify`. |
-| 7.2 | YOU | **Unit prices:** check official `us-west-2` Bedrock Nova 2 Lite and AWS Fargate pricing pages on the day; AG stores them in `infra/costs.yaml` with `last_checked`. |
+| 7.2 | YOU | **Unit prices:** check official `us-west-2` AWS Fargate pricing and Gemini Flash-Lite API pricing on the day; AG stores them in `infra/costs.yaml` with `last_checked`. |
 | 7.3 | AG | `StrataObsStack`: CloudWatch dashboard (SQS depth + age, Step Functions started/succeeded/failed, Lambda/ECS errors and duration, custom metrics, estimated daily cost) and alarms (DLQ depth > 0, SFN failed > 0, Lambda errors) → SNS email. |
 | 7.4 | AG | `/cost` command (admin chat only): today's estimated spend from DynamoDB. Reconcile against Billing/Cost Explorer after 1–2 days and note the difference in the report. |
 
@@ -374,12 +373,12 @@ Goal: message the bot from a phone and get a model reply, with duplicate-safe, a
 
 | Symptom | Likely cause | Check / fix |
 |---|---|---|
-| `AccessDeniedException` calling Bedrock | IAM lacks inference-profile ARN or foundation-model ARN; wrong region | Allow both; confirm `us-west-2`; use `us.amazon.nova-2-lite-v1:0` |
-| `Operation not allowed` / quota `0.0` | Account/region quota hold | Check `service-quotas` in `us-west-2`; keep Fargate/Bedrock `us-west-2` |
-| Tool-call JSON truncated or invalid | `maxTokens` too low | `maxTokens ≥ 3000`, `temperature` 0 |
+| HTTP `429` calling Gemini API | Free-tier 15 RPM / 500 RPD limit | Exponential backoff in agent; pace eval runs |
+| `AccessDeniedException` reading `strata/llm` | Task role missing `secretsmanager:GetSecretValue` | Grant `core.llm_secret.grant_read(task_role)` |
+| Tool-call JSON truncated or invalid | `max_tokens` too low | `max_tokens ≥ 3000`, `temperature` 0 |
 | Telegram webhook silent | Wrong URL, secret mismatch (403), no allowlist | `getWebhookInfo` → `last_error_message`; Lambda logs |
 | Telegram sends duplicate updates | Webhook responded slowly or non-200 | Return 200 fast; dedupe on `update_id` |
-| Fargate task cannot pull ECR or call Bedrock | Missing `assignPublicIp=ENABLED` or task execution/task IAM permissions | Verify public subnet + IGW + task execution role `ecr:*` |
+| Fargate task cannot pull ECR or reach internet | Missing `assignPublicIp=ENABLED` or task execution role `ecr:*` | Verify public subnet + IGW + `assignPublicIp=ENABLED` |
 | Chromium fails to launch in container | Missing OS shared libraries (`libnss3`, etc.) | Use official `mcr.microsoft.com/playwright/python` base image |
 | Agent never finishes | No step cap or popup loop | Step budget (25) + wall-clock limit (8 min) + SFN `TimeoutSeconds` |
 | Costs rising with no tasks | Orphaned Fargate tasks | Check `aws ecs list-tasks` (`RUNNING`) and Cost Explorer |
@@ -443,15 +442,17 @@ with sync_playwright() as p:
 ```
 
 ```python
-# Strands Agent on Bedrock Nova 2 Lite (us-west-2)
+# Strands Agent on Google Gemini 3.5 Flash-Lite (OpenAI-compatible endpoint)
 from strands import Agent
-from strands.models import BedrockModel
+from strands.models.openai import OpenAIModel
 
-model = BedrockModel(
-    model_id="us.amazon.nova-2-lite-v1:0",
-    region_name="us-west-2",
-    temperature=0,
-    max_tokens=3000,
+model = OpenAIModel(
+    client_args={
+        "api_key": api_key,
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    },
+    model_id="gemini-3.5-flash-lite",
+    params={"temperature": 0, "max_tokens": 3000},
 )
 agent = Agent(model=model, system_prompt=..., tools=[...])
 result = agent(prompt)
@@ -460,7 +461,8 @@ result = agent(prompt)
 ## Appendix D: Source pages to consult (check for newer versions)
 
 - AWS Step Functions ECS integration: `arn:aws:states:::ecs:runTask.sync` (`aws_cdk.aws_stepfunctions_tasks.EcsRunTask` + `EcsFargateLaunchTarget`).
-- Amazon Bedrock: Nova 2 Lite model card, Converse API toolUse schema (`us.amazon.nova-2-lite-v1:0` in `us-west-2`).
+- Google Gemini API: `gemini-3.5-flash-lite` model docs & OpenAI-compatibility endpoint (`ai.google.dev/gemini-api/docs/openai`).
+- Strands Agents SDK: `OpenAIModel` (`strands-agents[openai]`), `@tool` decorator, agent metrics.
 - AWS CodeBuild & Amazon ECR: Docker buildspec for Playwright Python images.
 - Telegram Bot API: `setWebhook` (`secret_token`), `getWebhookInfo`, 4096-character limit.
 
