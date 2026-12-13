@@ -207,6 +207,20 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         _handle_command(cmd, rest, chat_id, bot_token, dashboard_url=dash_url)
         return _resp(200, {"ok": True, "command": cmd})
 
+    # If a task is currently paused waiting for human input, route any plain message directly as its reply
+    latest = ddb.get_latest_task_for_chat(chat_id)
+    if latest and latest.get("status") == "WAITING_HUMAN" and not latest.get("cancel_requested"):
+        tid = ddb.save_human_reply(chat_id, text)
+        if tid:
+            telegram.send_message(
+                bot_token,
+                chat_id,
+                f"Got it — sent your reply to paused task <code>{tid[:8]}</code>.",
+                parse_mode="HTML",
+            )
+            slog.log_event(logger, "ingest_auto_reply", task_id=tid, chat_id=str(chat_id))
+            return _resp(200, {"ok": True, "routed_reply": tid})
+
     allowed_today, count_today = ddb.increment_daily_count(chat_id, max_daily=MAX_DAILY_TASKS)
     if not allowed_today:
         telegram.send_message(

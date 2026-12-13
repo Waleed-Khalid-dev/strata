@@ -65,6 +65,7 @@ def test_duplicate_update_does_not_enqueue_twice(monkeypatch):
         "claim_update_id",
         lambda uid: False if uid in seen else (seen.add(uid) or True),
     )
+    monkeypatch.setattr(ingest_handler.ddb, "get_latest_task_for_chat", lambda cid: None)
     monkeypatch.setattr(ingest_handler.ddb, "create_task", lambda **kw: kw)
     monkeypatch.setattr(ingest_handler.ddb, "increment_daily_count", lambda cid, max_daily=30: (True, 1))
     monkeypatch.setattr(telegram, "send_message", lambda tok, cid, txt, **kw: 999)
@@ -109,6 +110,7 @@ def test_telegram_chunking():
 def test_daily_cap_blocks_enqueue(monkeypatch):
     sent = []
     monkeypatch.setattr(ingest_handler.ddb, "claim_update_id", lambda uid: True)
+    monkeypatch.setattr(ingest_handler.ddb, "get_latest_task_for_chat", lambda cid: None)
     monkeypatch.setattr(ingest_handler.ddb, "increment_daily_count", lambda cid, max_daily=30: (False, 31))
     monkeypatch.setattr(telegram, "send_message", lambda tok, cid, txt: sent.append(txt))
     sqs_mock = MagicMock()
@@ -118,6 +120,32 @@ def test_daily_cap_blocks_enqueue(monkeypatch):
     res = ingest_handler.lambda_handler(ev, None)
     assert res["statusCode"] == 200
     assert json.loads(res["body"]) == {"ok": True, "capped": True}
+    sqs_mock.send_message.assert_not_called()
+
+
+def test_plain_message_routes_to_waiting_human_task(monkeypatch):
+    sent = []
+    replies = []
+    monkeypatch.setattr(ingest_handler.ddb, "claim_update_id", lambda uid: True)
+    monkeypatch.setattr(
+        ingest_handler.ddb,
+        "get_latest_task_for_chat",
+        lambda cid: {"task_id": "task-wait-1234", "status": "WAITING_HUMAN"},
+    )
+    monkeypatch.setattr(
+        ingest_handler.ddb,
+        "save_human_reply",
+        lambda cid, txt: replies.append((cid, txt)) or "task-wait-1234",
+    )
+    monkeypatch.setattr(telegram, "send_message", lambda tok, cid, txt, **kw: sent.append(txt))
+    sqs_mock = MagicMock()
+    monkeypatch.setattr(ingest_handler, "_get_sqs", lambda: sqs_mock)
+
+    ev = _make_event({"update_id": 88, "message": {"chat": {"id": 111}, "text": "buy the red one"}})
+    res = ingest_handler.lambda_handler(ev, None)
+    assert res["statusCode"] == 200
+    assert json.loads(res["body"]) == {"ok": True, "routed_reply": "task-wait-1234"}
+    assert replies == [(111, "buy the red one")]
     sqs_mock.send_message.assert_not_called()
 
 
