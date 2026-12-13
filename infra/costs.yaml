@@ -1,12 +1,24 @@
+# Strata Unit Pricing Reference (us-west-2 + Google Gemini API)
 last_checked: "2026-12-13"
 region: "us-west-2"
-source_notes:
-  fargate: "AWS Fargate Linux/x86_64 us-west-2 on-demand: $0.04048/vCPU-hr + $0.004445/GB-hr"
-  gemini: "Google AI Studio Free Tier for gemini-3.5-flash-lite ($0.00 within 15 RPM / 500 RPD)"
-rates:
-  fargate_vcpu_per_hour_usd: 0.04048
-  fargate_gb_per_hour_usd: 0.004445
-  fargate_1vcpu_2gb_per_sec_usd: 0.00001371
-  gemini_3_5_flash_lite_input_per_1m_usd: 0.0
-  gemini_3_5_flash_lite_output_per_1m_usd: 0.0
-  secrets_manager_per_secret_month_usd: 0.40
+notes:
+  - "AWS Fargate Linux/x86_64 On-Demand us-west-2 standard pricing (1 vCPU / 2 GB task)."
+  - "Google Gemini 3.5 Flash-Lite paid-tier reference rates used for conservative cost estimation (free-tier usage costs $0.00 within 15 RPM / 500 RPD limits)."
+  - "Idle infrastructure cost is $0.00/hr (0 NAT Gateways, 0 always-on EC2/Fargate tasks, DynamoDB PAY_PER_REQUEST, Lambda/APIGW/SQS pay-per-request)."
+
+fargate:
+  vcpu_per_second_usd: 0.0000112444   # $0.04048 / vCPU-hour
+  gb_per_second_usd: 0.0000012347     # $0.004445 / GB-hour
+  task_vcpu: 1.0
+  task_memory_gb: 2.0
+  task_per_second_usd: 0.0000137138   # 1 vCPU + 2 GB = ~$0.04937 / hour
+
+llm:
+  model: "gemini-3.5-flash-lite"
+  input_per_1m_tokens_usd: 0.10
+  output_per_1m_tokens_usd: 0.40
+
+serverless_fixed_monthly:
+  secrets_manager_per_secret_usd: 0.40  # 2 secrets (strata/telegram, strata/llm) = $0.80/month
+  ecr_storage_per_gb_month_usd: 0.10    # ~0.69 GB image = ~$0.07/month
+  nat_gateways_usd: 0.00                # Public-only VPC (0 NAT Gateways)
