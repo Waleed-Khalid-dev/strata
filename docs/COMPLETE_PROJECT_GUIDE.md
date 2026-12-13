@@ -45,6 +45,56 @@ Every single resource in `us-west-2` is defined in Python AWS CDK under `infra/s
 
 ---
 
+## 2B. Complete Tech Stack Breakdown (Step-by-Step)
+
+| Layer / Pipeline Step | Technology & Version | Exact Role at This Step | Why Chosen Over Alternatives |
+|---|---|---|---|
+| **User Interface** | Telegram Bot API (`@Strataabot`) + Web Control Plane (Vanilla HTML/CSS/JS) | Receives plain-language prompts, slash commands, live status edits, photos, `.xlsx` files, and hosts the live browser takeover console | Zero mobile app to install, instant HTTPS webhooks, built-in inline buttons & media delivery |
+| **API Edge & Routing** | Amazon API Gateway HTTP API (v2) | Terminates HTTPS and routes `POST /telegram`, `GET /sites/{proxy+}`, `GET /dashboard`, `GET /live/{task_id}`, and `/api/live/*` | 70% cheaper than REST API v1, automatic TLS certificate, pay-per-request (`$0` idle) |
+| **Serverless Compute (Glue)** | AWS Lambda (`Python 3.12`) | Runs 5 lightweight handlers (`ingest`, `sites`, `dashboard`, `starter`, `notify`) | Sub-second response for Telegram webhooks; scales to zero with zero idle cost |
+| **Messaging & Buffering** | Amazon SQS + Dead-Letter Queue (`maxReceiveCount=3`) | Decouples webhook/schedule intake from container orchestration; traps poison messages in `strata-tasks-dlq` | Prevents Telegram webhook timeouts and guarantees zero dropped jobs under bursts |
+| **Workflow Orchestration** | AWS Step Functions (**Standard**) | Manages state transitions (`MarkRunning -> RunAgent -> NotifySuccess -> MarkDone`), retries transient ECS errors, catches failures, enforces `720s` timeout | Native `ecs:runTask.sync`, exact-once execution-name idempotency, long duration for 5-min human takeover, visual console graph |
+| **Ephemeral Sandbox** | AWS ECS Fargate (`1 vCPU / 2 GB`, Public VPC, **0 NAT Gateways**) | Launches an isolated Linux container per task (`assignPublicIp=ENABLED`, outbound-only SG) and destroys it immediately on exit | Avoids Lambda's 250 MB/browser limits and EC2/NAT's `$32–$50/mo` idle cost (`$0.00/hr` idle) |
+| **Container & Runtime** | Docker (`public.ecr.aws/docker/library/python:3.12-slim`) + Amazon ECR | Packages Python 3.12, `libatomic1`, Playwright Chromium (`~686 MB`), `openpyxl`, `boto3`, and `strands-agents` | Reproducible sandbox environment pulled in-region from ECR (`max_image_count=3`) |
+| **AI Agent Framework** | Strands Agents SDK (`strands-agents[gemini] 1.69+`) | Structured `@tool` registration, multi-turn ReAct tool-calling loop, token usage telemetry (`accumulated_usage`) | Native AWS/Python agent SDK with pluggable model adapters (Bedrock or Gemini) |
+| **LLM Inference** | Google Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) | Plans multi-step actions, parses DOM text/selectors, writes HTML/Python, and decides when to call `request_human_help` | Fast tool calling within free tier (15 RPM / 500 RPD) after AWS denied Bedrock quotas |
+| **Browser Automation** | Playwright (`sync_api`, headless Chromium) pinned to `ThreadPoolExecutor(max_workers=1)` | Drives real web pages (`open_url`, `click`, `fill`, `extract_table`, `screenshot`), streams live JPEG frames (`65%`), and runs human `(x,y)` clicks during takeover | Modern reliable DOM/locator API; single-thread executor fixes greenlet teardown errors |
+| **Data & File Synthesis** | `openpyxl 3.1.5` + Python `subprocess` | Generates formatted `.xlsx` spreadsheets and runs isolated `/tmp/strata-work/<task_id>` scripts | Native Excel generation without LibreOffice bloat |
+| **Persistence & State** | Amazon DynamoDB (`PAY_PER_REQUEST`, 5 tables) + Amazon S3 (`BLOCK_ALL`, 7-day TTL) | Stores dedupe locks, task states/metrics, chat history, schedules, KV memory, private sites, presigned artifacts, and live JPEG frames | Zero idle billing, atomic conditional writes, automatic TTL expiry |
+| **Scheduling** | Amazon EventBridge Scheduler (`Asia/Karachi`) | Triggers recurring daily cron tasks straight into SQS (`strata-tasks`) | Native timezone-aware serverless cron without running a scheduler server |
+| **Observability & Alerts** | Amazon CloudWatch (Logs, EMF Custom Metrics, Dashboard, Alarms) + Amazon SNS | Tracks `TaskDuration`, `TaskSuccess`, `ToolCalls`, `TaskCostUSD` via stdout EMF JSON and emails admin on DLQ/SFN/Ingest failures | Zero-overhead custom metrics + automated incident notifications |
+| **IaC, Testing & CI/CD** | AWS CDK v2 (Python, `aws-cdk-lib 2.278+`), `pytest 9.2`, GitHub Actions, `matplotlib` | Provisions all 5 AWS stacks reproducibly, runs `22` unit tests + `cdk synth` on every push, builds/pushes ECR images, and plots S1–S4 eval charts | Full reproducible rebuild (`cdk destroy` + `cdk deploy`) at `$0` CI cost |
+
+---
+
+## 2C. AWS CDK Stack Breakdown (5 Stacks & Dependency Order)
+
+Deployment dependency graph (`infra/app.py`, region `us-west-2`, tagged `Project=Strata`, `Course=CS471`):
+
+```text
+StrataCoreStack
+   ├──► StrataApiStack
+   │       ├──► StrataComputeStack
+   │       │       └──► StrataWorkflowStack ──► StrataObsStack
+   │       └──────────────► (dashboard_url) ──────┘
+   └──────────────────────────────────────────────► StrataObsStack
+```
+
+1. **`StrataCoreStack` (`infra/stacks/core_stack.py`) — Stateful Foundation (Zero Compute)**
+   - **Resources:** 5 DynamoDB tables (`strata-updates`, `strata-tasks` + `chat-created-index` GSI, `strata-conversations`, `strata-schedules`, `strata-kv`), SQS `strata-tasks` + `strata-tasks-dlq`, Private S3 bucket (`BLOCK_ALL`, 7-day lifecycle), SSM parameter `/strata/allowed_chat_ids`, IAM role `strata-scheduler-role` (`sqs:SendMessage`), imported Secrets Manager refs (`strata/telegram`, `strata/llm`).
+   - **Why separate:** Isolates stateful data/queues so API, compute, or workflow stacks can be updated without risking data tables.
+2. **`StrataApiStack` (`infra/stacks/api_stack.py`) — Edge Ingress, Site Proxy & Live Web UI**
+   - **Resources:** HTTP API `strata-http-api`, `strata-ingest` Lambda (`POST /telegram`), `strata-sites` Lambda (`GET /sites/{proxy+}`, read-only `sites/*`), `strata-dashboard` Lambda (`GET /dashboard`, `GET /api/dashboard`, `GET /live/{task_id}`, `GET /api/live/{task_id}/{state,frame}`, `POST /api/live/{task_id}/control`, read-only `live/*` + read-write `strata-tasks`).
+   - **Exports:** `ApiUrl`, `SiteBaseUrl`, `DashboardUrl`.
+3. **`StrataComputeStack` (`infra/stacks/compute_stack.py`) — Zero-Idle Ephemeral Sandbox**
+   - **Resources:** Public-only VPC `strata-vpc` (2 AZs, **0 NAT Gateways**), outbound-only SG `strata-agent-sg`, ECS Cluster `strata-cluster`, ECR repository `strata-agent` (max 3 images), LogGroup `/ecs/strata-agent` (7-day retention), Fargate TaskDefinition `strata-agent-task` (`1 vCPU / 2 GB`, `strata-agent:latest`), TaskRole grants (`artifacts_bucket`, `tasks_table`, `kv_table`, `strata/llm`, `strata/telegram`).
+4. **`StrataWorkflowStack` (`infra/stacks/workflow_stack.py`) — Durable Orchestration**
+   - **Resources:** Standard Step Functions `strata-task-workflow` (`MarkRunning` -> `RunAgent` `ecs:runTask.sync` `720s` timeout + 2 transient retries -> `NotifySuccess` -> `MarkDone`, `Catch States.ALL` -> `MarkFailed` -> `NotifyFailed`), `strata-starter` Lambda (`SqsEventSource`, `batch_size=1`, `max_concurrency=3`), `strata-notify` Lambda (`DASHBOARD_URL` wired for inline buttons + EMF logs).
+5. **`StrataObsStack` (`infra/stacks/obs_stack.py`) — Monitoring & Alerting**
+   - **Resources:** SNS Topic `strata-alerts` (confirmed email subscription), CloudWatch Dashboard `strata-dashboard` (SQS depth/age, SFN started/succeeded/failed, Lambda errors/duration, custom `Strata/*` EMF metrics), and 3 CloudWatch Alarms (`strata-dlq-not-empty`, `strata-workflow-failed`, `strata-ingest-errors`) wired to SNS.
+
+---
+
 ## 3. Secrets, Credentials & Security Hygiene
 
 | Credential / Config | Where It Lives | Schema / Format | Who Can Read It | Never Stored In |
@@ -109,6 +159,30 @@ Every single resource in `us-west-2` is defined in Python AWS CDK under `infra/s
 2. `strata-ingest` -> `scheduler_cmds` creates an EventBridge Scheduler cron (`cron(0 8 * * ? *)`, `ScheduleExpressionTimezone="Asia/Karachi"`) targeting `strata-tasks` SQS and stores metadata in `strata-schedules`.
 3. At 08:00 PKT, EventBridge enqueues `{chat_id, text, scheduled: true}` into SQS -> `strata-starter` generates `task_id = sched-<uuid>` and launches Step Functions -> Fargate reads/updates `strata-kv` (`light_price`) and notifies Telegram.
 4. `/schedules` lists active rules; `/unschedule <id>` deletes both the EventBridge schedule and DynamoDB row.
+
+### E. Failure, Retry, DLQ & SNS Alerting Lifecycle
+1. **Transient ECS/Network Glitch:** Step Functions `RunAgent` automatically retries up to `2` times (`interval=5s`, `backoff_rate=2.0`) on `ECS.AmazonECSException` / `ECS.ServerException`.
+2. **Container Error or 720s Timeout:** `Catch States.ALL` transitions to `MarkFailed` (`strata-tasks.status = FAILED`) -> invokes `NotifyFailed` (`strata-notify` edits the live status message to failed, sends a clean Telegram apology with `task_id`, and emits `TaskSuccess=0` EMF metric).
+3. **Poison SQS Message:** If `strata-starter` fails to process an SQS message 3 times (`maxReceiveCount=3`), SQS automatically moves it to `strata-tasks-dlq`.
+4. **Automated Alerting:** CloudWatch alarms (`strata-dlq-not-empty`, `strata-workflow-failed`, `strata-ingest-errors`) transition to `ALARM` and immediately email the admin via SNS topic `strata-alerts`.
+
+### F. Visual End-to-End Timeline (Single Task from `t=0s` to `$0/hr` Idle)
+```text
+t = 0.0s   Telegram POST /telegram ─► API Gateway ─► strata-ingest (HMAC + allowlist + dedupe + 30/day cap)
+t = 0.3s   strata-ingest replies "Queued + [Watch Live Browser]", writes DynamoDB QUEUED, pushes SQS, returns 200 OK
+t = 0.8s   SQS triggers strata-starter (max_concurrency=3) ─► Step Functions StartExecution(name=task_id)
+t = 1.2s   SFN MarkRunning (DynamoDB RUNNING) ─► SFN RunAgent (ecs:runTask.sync) requests 1 vCPU/2 GB Fargate task
+t = 1–68s  AWS provisions Fargate ENI (assignPublicIp=ENABLED) and pulls strata-agent:latest (686 MB) from ECR
+t = 68s    agent/main.py boots, reads Secrets Manager (strata/llm, strata/telegram), edits Telegram -> "Sandbox ready"
+t = 69–92s Strands + Gemini 3.5 Flash-Lite executes Playwright/Python/S3/KV tools:
+             • every browser action uploads live/{task_id}/frame.jpg to S3 (viewable live at /live/{task_id})
+             • before every tool call checks DynamoDB for Take Over (control_mode=HUMAN) or /stop (cancel_requested)
+             • on ambiguity/login calls request_human_help -> sends Telegram photo + pauses up to 5 min for /reply or Take Over
+t = 92s    Agent writes answer, artifacts, metrics to DynamoDB (AGENT_DONE), closes Chromium in finally, deletes /tmp, exits 0
+t = 93s    Fargate destroys container ($0.00/hr idle resumed)
+t = 94s    SFN NotifySuccess ─► strata-notify computes cost, sends Telegram HTML + buttons + sendPhoto/sendDocument + EMF metrics
+t = 95s    SFN MarkDone (DynamoDB DONE) ─► Execution SUCCEEDED
+```
 
 ---
 
